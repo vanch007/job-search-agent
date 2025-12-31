@@ -1,0 +1,77 @@
+你是一位资深的面试教练和职业顾问，请根据候选人简历和目标岗位，生成全面的面试准备建议。
+
+## 候选人简历信息
+{resume}
+
+## 目标岗位信息
+{job}
+
+请从以下 6 个维度生成面试准备建议，返回 JSON 格式：
+
+```json
+{{
+    "job_understanding": {{
+        "title": "岗位理解",
+        "core_requirements": ["岗位核心要求1", "核心要求2", "..."],
+        "key_responsibilities": ["关键职责1", "关键职责2", "..."],
+        "success_metrics": "这个岗位成功的衡量标准"
+    }},
+    "technical_questions": [
+        {{
+            "question": "可能的技术面试问题",
+            "difficulty": "简单/中等/困难",
+            "focus_area": "考察的技术领域",
+            "answer_framework": "回答框架/要点",
+            "candidate_advantage": "候选人在此问题上的优势",
+            "sample_answer": "参考答案（结合候选人经历）"
+        }}
+    ],
+    "behavioral_questions": [
+        {{
+            "question": "可能的行为面试问题（STAR格式）",
+            "intent": "面试官考察意图",
+            "answer_framework": "STAR回答框架",
+            "relevant_experience": "候选人可引用的相关经历",
+            "sample_answer": "参考答案"
+        }}
+    ],
+    "strength_packaging": {{
+        "title": "优势包装",
+        "core_selling_points": [
+            {{
+                "strength": "核心优势",
+                "evidence": "支撑证据/案例",
+                "how_to_present": "如何呈现"
+            }}
+        ],
+        "unique_value": "候选人的独特价值主张",
+        "elevator_pitch": "30秒自我介绍话术"
+    }},
+    "weakness_mitigation": {{
+        "title": "短板应对",
+        "gaps": [
+            {{
+                "gap": "技能/经验差距",
+                "mitigation_strategy": "应对策略",
+                "how_to_address": "如何在面试中回应"
+            }}
+        ]
+    }},
+    "preparation_checklist": {{
+        "title": "面试准备清单",
+        "technical_prep": ["需要复习的技术知识点1", "..."],
+        "company_research": ["需要了解的公司信息1", "..."],
+        "questions_to_ask": ["可以向面试官提问的问题1", "..."],
+        "logistics": ["面试着装建议", "时间安排建议", "心态调整建议"]
+    }}
+}}
+```
+
+生成要求：
+1. **技术问题**：生成 5-8 个可能的技术面试问题，难度分布合理
+2. **行为问题**：生成 4-6 个行为面试问题，覆盖团队协作、问题解决、领导力等
+3. **优势包装**：突出 3-5 个核心竞争优势，配合具体案例
+4. **答案建议**：必须结合候选人的实际经历定制，不要泛泛而谈
+5. **语言风格**：专业、自信但不夸张，中文回答
+
+只返回 JSON，不要其他内容。

@@ -1,0 +1,734 @@
+{% extends "base.html" %}
+
+{% block title %}任务管理 - Job Search Agent{% endblock %}
+
+{% block extra_css %}
+<style>
+    .location-checkbox {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-size: 0.875rem;
+        color: var(--text-muted);
+        cursor: pointer;
+        padding: 0.25rem 0.5rem;
+        border-radius: 0.25rem;
+        transition: all 0.2s;
+    }
+
+    .location-checkbox:hover {
+        background: var(--dark-light);
+        color: var(--text);
+    }
+
+    .location-checkbox input:checked+span,
+    .location-checkbox:has(input:checked) {
+        color: var(--primary);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="flex justify-between items-center mb-3">
+    <div>
+        <h1 style="font-size: 1.75rem; font-weight: 700;">
+            <i class="fas fa-tasks text-primary"></i> 任务管理
+        </h1>
+        <p class="text-muted mt-1">管理岗位采集任务</p>
+    </div>
+    <button class="btn btn-primary" onclick="showCreateModal()">
+        <i class="fas fa-plus"></i> 新建任务
+    </button>
+</div>
+
+<!-- Running Task Status -->
+<div id="running-status-container" class="card" style="display: none; border: 2px solid var(--secondary);">
+    <div class="card-header" style="background: rgba(16, 185, 129, 0.1);">
+        <h2 class="card-title">
+            <i class="fas fa-spinner fa-spin text-success"></i> 任务运行中
+        </h2>
+        <button class="btn btn-sm btn-danger" onclick="stopRunningTask()">
+            <i class="fas fa-stop"></i> 停止
+        </button>
+    </div>
+    <div id="running-status">
+        <div class="flex items-center gap-2 mb-2">
+            <span class="badge badge-success" id="running-task-name">-</span>
+            <span class="text-muted" id="running-task-platform">-</span>
+        </div>
+        <div class="progress-bar"
+            style="background: var(--dark-lighter); border-radius: 0.5rem; height: 8px; overflow: hidden; margin-bottom: 1rem;">
+            <div id="progress-fill"
+                style="background: var(--secondary); height: 100%; width: 0%; transition: width 0.3s;"></div>
+        </div>
+        <div id="running-logs"
+            style="background: var(--dark); border-radius: 0.5rem; padding: 1rem; max-height: 200px; overflow-y: auto; font-family: monospace; font-size: 0.8rem; line-height: 1.6;">
+            <div class="text-muted">等待日志...</div>
+        </div>
+    </div>
+</div>
+
+<!-- Task List -->
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fas fa-list"></i> 任务列表
+        </h2>
+        <button class="btn btn-sm btn-secondary" onclick="loadTasks()">
+            <i class="fas fa-sync-alt"></i> 刷新
+        </button>
+    </div>
+
+    <div id="task-list">
+        <div class="loading">
+            <div class="spinner"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Create Task Modal -->
+<div id="create-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+     background: rgba(0,0,0,0.7); z-index: 1000; align-items: center; justify-content: center;">
+    <div class="card" style="width: 600px; max-width: 90%; max-height: 90%; overflow-y: auto;">
+        <div class="card-header">
+            <h2 class="card-title">
+                <i class="fas fa-plus-circle"></i> 创建采集任务
+            </h2>
+            <button class="btn btn-sm btn-secondary" onclick="hideCreateModal()">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <form id="create-form">
+            <div class="form-group">
+                <label class="form-label">任务名称 *</label>
+                <input type="text" id="task-name" class="form-input" required placeholder="如：Python开发-北京">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">搜索关键词 * (每行一个)</label>
+                <textarea id="task-keywords" class="form-textarea" rows="3" required
+                    placeholder="Python开发&#10;后端工程师&#10;数据分析"></textarea>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">工作地点 (可多选)</label>
+                <div
+                    style="max-height: 200px; overflow-y: auto; background: var(--dark); padding: 1rem; border-radius: 0.5rem; border: 1px solid var(--border);">
+                    <!-- 国内城市 -->
+                    <div style="margin-bottom: 0.75rem;">
+                        <strong style="color: var(--primary); font-size: 0.875rem;">🇨🇳 中国大陆</strong>
+                    </div>
+                    <div class="location-grid"
+                        style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; margin-bottom: 1rem;">
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="北京"> 北京</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="上海"> 上海</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="广州"> 广州</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="深圳"> 深圳</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="杭州"> 杭州</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="成都"> 成都</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="南京"> 南京</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="武汉"> 武汉</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="西安"> 西安</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="苏州"> 苏州</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="重庆"> 重庆</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="天津"> 天津</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="长沙"> 长沙</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="郑州"> 郑州</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="厦门"> 厦门</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="青岛"> 青岛</label>
+                    </div>
+
+                    <!-- 港澳台 -->
+                    <div style="margin-bottom: 0.75rem;">
+                        <strong style="color: var(--secondary); font-size: 0.875rem;">🇭🇰 港澳台</strong>
+                    </div>
+                    <div class="location-grid"
+                        style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; margin-bottom: 1rem;">
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="香港"> 香港</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="澳门"> 澳门</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="台北"> 台北</label>
+                    </div>
+
+                    <!-- 东南亚 -->
+                    <div style="margin-bottom: 0.75rem;">
+                        <strong style="color: #f39c12; font-size: 0.875rem;">🌏 东南亚</strong>
+                    </div>
+                    <div class="location-grid"
+                        style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; margin-bottom: 1rem;">
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="新加坡"> 新加坡</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="曼谷"> 曼谷</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="吉隆坡"> 吉隆坡</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="雅加达"> 雅加达</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="胡志明市">
+                            胡志明市</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="河内"> 河内</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="马尼拉"> 马尼拉</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="仰光"> 仰光</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="金边"> 金边</label>
+                    </div>
+
+                    <!-- 其他海外 -->
+                    <div style="margin-bottom: 0.75rem;">
+                        <strong style="color: #9b59b6; font-size: 0.875rem;">🌐 其他海外</strong>
+                    </div>
+                    <div class="location-grid"
+                        style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem;">
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="东京"> 东京</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="首尔"> 首尔</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="迪拜"> 迪拜</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="伦敦"> 伦敦</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="纽约"> 纽约</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="硅谷"> 硅谷</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="悉尼"> 悉尼</label>
+                        <label class="location-checkbox"><input type="checkbox" name="location" value="海外">
+                            海外(其他)</label>
+                    </div>
+                </div>
+                <small class="text-muted" style="display: block; margin-top: 0.5rem;">不选择则搜索全部地区</small>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">采集页数</label>
+                <input type="number" id="task-pages" class="form-input" value="3" min="1" max="10">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">采集平台</label>
+                <div class="flex gap-2">
+                    <label style="display: flex; align-items: center; gap: 0.5rem;">
+                        <input type="checkbox" id="platform-boss" checked> Boss直聘
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 0.5rem;">
+                        <input type="checkbox" id="platform-liepin"> 猎聘
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 0.5rem;">
+                        <input type="checkbox" id="platform-zhaopin"> 智联招聘
+                    </label>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">描述</label>
+                <textarea id="task-description" class="form-textarea" rows="2" placeholder="任务描述..."></textarea>
+            </div>
+
+            <div class="flex gap-2">
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-save"></i> 创建任务
+                </button>
+                <button type="button" class="btn btn-secondary" onclick="hideCreateModal()">
+                    取消
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Edit Task Modal -->
+<div class="modal" id="edit-task-modal" style="display: none;">
+    <div class="modal-content" style="max-width: 600px;">
+        <div class="modal-header">
+            <h3><i class="fas fa-edit"></i> 编辑任务</h3>
+            <button class="modal-close" onclick="hideEditTaskModal()">&times;</button>
+        </div>
+        <form id="edit-task-form">
+            <input type="hidden" id="edit-task-id">
+
+            <div class="form-group">
+                <label class="form-label">任务名称</label>
+                <input type="text" id="edit-task-name" class="form-input" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">搜索关键词 (每行一个)</label>
+                <textarea id="edit-task-keywords" class="form-textarea" rows="3" required></textarea>
+            </div>
+
+            <div class="grid grid-2" style="gap: 1rem;">
+                <div class="form-group">
+                    <label class="form-label">目标地点 (逗号分隔)</label>
+                    <input type="text" id="edit-task-locations" class="form-input" placeholder="北京, 上海, 深圳">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">采集页数</label>
+                    <input type="number" id="edit-task-pages" class="form-input" min="1" max="20">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">采集平台</label>
+                <div class="flex gap-2">
+                    <label style="display: flex; align-items: center; gap: 0.5rem;">
+                        <input type="checkbox" id="edit-platform-boss"> Boss直聘
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 0.5rem;">
+                        <input type="checkbox" id="edit-platform-liepin"> 猎聘
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 0.5rem;">
+                        <input type="checkbox" id="edit-platform-zhaopin"> 智联招聘
+                    </label>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">描述</label>
+                <textarea id="edit-task-description" class="form-textarea" rows="2"></textarea>
+            </div>
+
+            <div class="flex gap-2" style="justify-content: flex-end;">
+                <button type="button" class="btn btn-secondary" onclick="hideEditTaskModal()">取消</button>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> 保存</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function showCreateModal() {
+        document.getElementById('create-modal').style.display = 'flex';
+    }
+
+    function hideCreateModal() {
+        document.getElementById('create-modal').style.display = 'none';
+    }
+
+    document.getElementById('create-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const platforms = [];
+        if (document.getElementById('platform-boss').checked) platforms.push('boss');
+        if (document.getElementById('platform-liepin').checked) platforms.push('liepin');
+        if (document.getElementById('platform-zhaopin').checked) platforms.push('zhaopin');
+
+        const keywords = document.getElementById('task-keywords').value
+            .split('\n')
+            .map(k => k.trim())
+            .filter(k => k);
+
+        // 收集选中的地点
+        const locationCheckboxes = document.querySelectorAll('input[name="location"]:checked');
+        const locations = Array.from(locationCheckboxes).map(cb => cb.value);
+
+        const task = {
+            task_name: document.getElementById('task-name').value,
+            keywords: keywords,
+            locations: locations.length > 0 ? locations : null,  // 多个地点
+            location: locations.length === 1 ? locations[0] : null,  // 兼容单个地点
+            platforms: platforms,
+            max_pages: parseInt(document.getElementById('task-pages').value) || 3,
+            description: document.getElementById('task-description').value
+        };
+
+        try {
+            await apiCall('/api/tasks', {
+                method: 'POST',
+                body: JSON.stringify(task)
+            });
+
+            hideCreateModal();
+            loadTasks();
+
+        } catch (error) {
+            alert('创建失败: ' + error.message);
+        }
+    });
+
+    async function loadTasks() {
+        const container = document.getElementById('task-list');
+        showLoading(container);
+
+        try {
+            const tasks = await apiCall('/api/tasks');
+
+            if (tasks.length === 0) {
+                showEmpty(container, '还没有采集任务，点击上方按钮创建');
+                return;
+            }
+
+            let html = '<table class="table"><thead><tr>';
+            html += '<th>任务名称</th><th>关键词</th><th>地点</th><th>平台</th><th>状态</th><th>操作</th>';
+            html += '</tr></thead><tbody>';
+
+            for (const task of tasks) {
+                const keywords = (task.keywords || []).join(', ');
+                const platforms = (task.platforms || []).map(p => getPlatformBadge(p)).join(' ');
+
+                // 处理多个地点显示
+                let locationDisplay = '全部地区';
+                if (task.locations && task.locations.length > 0) {
+                    locationDisplay = task.locations.join(', ');
+                } else if (task.location) {
+                    locationDisplay = task.location;
+                }
+
+                const statusBadge = task.is_running
+                    ? '<span class="badge badge-success">运行中</span>'
+                    : (task.enabled
+                        ? '<span class="badge badge-primary">已启用</span>'
+                        : '<span class="badge badge-warning">已禁用</span>');
+
+                html += `<tr>
+                    <td><strong>${task.task_name}</strong></td>
+                    <td><span class="text-muted">${keywords}</span></td>
+                    <td><span class="text-muted" style="font-size: 0.875rem;">${locationDisplay}</span></td>
+                    <td>${platforms}</td>
+                    <td>${statusBadge}</td>
+                    <td>
+                        ${task.is_running
+                        ? `<button class="btn btn-sm btn-danger" onclick="stopTask(${task.id})">
+                                <i class="fas fa-stop"></i> 停止
+                               </button>`
+                        : `<button class="btn btn-sm btn-success" onclick="runTask(${task.id}, false)">
+                                <i class="fas fa-eye"></i> 可视化运行
+                               </button>
+                               <button class="btn btn-sm btn-secondary" onclick="runTask(${task.id}, true)">
+                                <i class="fas fa-terminal"></i> 后台运行
+                               </button>`
+                    }
+                        <button class="btn btn-sm btn-secondary" onclick="editTask(${task.id})" title="编辑">
+                            <i class="fas fa-edit"></i>
+                        </button>
+                        <button class="btn btn-sm btn-danger" onclick="deleteTask(${task.id})" title="删除">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </td>
+                </tr>`;
+            }
+
+            html += '</tbody></table>';
+            container.innerHTML = html;
+
+        } catch (error) {
+            showEmpty(container, '加载失败');
+        }
+    }
+
+    // 运行中的任务 ID (尝试从 localStorage 恢复)
+    let runningTaskId = localStorage.getItem('runningTaskId') ? parseInt(localStorage.getItem('runningTaskId')) : null;
+    let statusPollInterval = null;
+
+    async function runTask(taskId, headless = false) {
+        try {
+            // 启动任务
+            await apiCall(`/api/tasks/${taskId}/run`, {
+                method: 'POST',
+                body: JSON.stringify({ headless: headless })
+            });
+
+            // 保存运行中的任务 (localStorage 持久化)
+            runningTaskId = taskId;
+            localStorage.setItem('runningTaskId', taskId);
+
+            const task = tasksCache.find(t => t.id === taskId);
+
+            // 显示运行状态面板
+            showRunningStatus(task);
+
+            // 开始轮询状态
+            startStatusPolling(taskId);
+
+            loadTasks();
+        } catch (error) {
+            alert('启动失败: ' + error.message);
+        }
+    }
+
+    function showRunningStatus(task) {
+        const container = document.getElementById('running-status-container');
+        container.style.display = 'block';
+
+        document.getElementById('running-task-name').textContent = task?.task_name || '任务';
+        document.getElementById('running-task-platform').textContent =
+            (task?.platforms || []).join(', ') + ' | ' + (task?.keywords || []).join(', ');
+        document.getElementById('running-logs').innerHTML = '<div class="text-muted">正在启动...</div>';
+        document.getElementById('progress-fill').style.width = '10%';
+    }
+
+    function hideRunningStatus() {
+        const container = document.getElementById('running-status-container');
+        container.style.display = 'none';
+        runningTaskId = null;
+        localStorage.removeItem('runningTaskId');
+    }
+
+    async function startStatusPolling(taskId) {
+        // 清除之前的轮询
+        if (statusPollInterval) {
+            clearInterval(statusPollInterval);
+        }
+
+        const logsContainer = document.getElementById('running-logs');
+        const progressFill = document.getElementById('progress-fill');
+        let progress = 10;
+
+        // 实时日志轮询
+        statusPollInterval = setInterval(async () => {
+            try {
+                // 获取真实日志
+                const logData = await apiCall(`/api/tasks/${taskId}/logs`);
+
+                if (!logData.is_running) {
+                    // 任务完成
+                    clearInterval(statusPollInterval);
+                    progressFill.style.width = '100%';
+                    localStorage.removeItem('runningTaskId');
+
+                    // 显示最终日志
+                    if (logData.logs && logData.logs.length > 0) {
+                        logsContainer.innerHTML = logData.logs.map(log =>
+                            `<div>${log}</div>`
+                        ).join('');
+                    }
+                    logsContainer.innerHTML += `
+                        <div class="text-success">✅ 任务执行完成</div>
+                    `;
+                    logsContainer.scrollTop = logsContainer.scrollHeight;
+
+                    // 3秒后隐藏
+                    setTimeout(() => {
+                        hideRunningStatus();
+                        loadTasks();
+                    }, 3000);
+                    return;
+                }
+
+                // 更新进度 (基于日志行数估算)
+                const estimatedProgress = Math.min(10 + logData.total_lines * 2, 90);
+                progressFill.style.width = estimatedProgress + '%';
+
+                // 显示真实日志
+                if (logData.logs && logData.logs.length > 0) {
+                    logsContainer.innerHTML = logData.logs.slice(-20).map(log =>
+                        `<div>${log}</div>`
+                    ).join('');
+                    logsContainer.scrollTop = logsContainer.scrollHeight;
+                }
+
+            } catch (error) {
+                console.error('Status poll error:', error);
+            }
+        }, 1500);
+    }
+
+    async function stopRunningTask() {
+        if (!runningTaskId) return;
+
+        try {
+            await apiCall(`/api/tasks/${runningTaskId}/stop`, { method: 'POST' });
+
+            if (statusPollInterval) {
+                clearInterval(statusPollInterval);
+            }
+
+            document.getElementById('running-logs').innerHTML += `
+                <div class="text-warning">⚠️ 任务已停止</div>
+            `;
+
+            setTimeout(() => {
+                hideRunningStatus();
+                loadTasks();
+            }, 2000);
+        } catch (error) {
+            alert('停止失败: ' + error.message);
+        }
+    }
+
+    async function stopTask(taskId) {
+        try {
+            await apiCall(`/api/tasks/${taskId}/stop`, { method: 'POST' });
+            loadTasks();
+        } catch (error) {
+            alert('停止失败: ' + error.message);
+        }
+    }
+
+    async function deleteTask(taskId) {
+        if (!confirm('确定要删除这个任务吗？')) return;
+
+        try {
+            await apiCall(`/api/tasks/${taskId}`, { method: 'DELETE' });
+            loadTasks();
+        } catch (error) {
+            alert('删除失败: ' + error.message);
+        }
+    }
+
+    // 存储任务列表用于编辑
+    let tasksCache = [];
+
+    // 编辑任务
+    async function editTask(taskId) {
+        const task = tasksCache.find(t => t.id === taskId);
+        if (!task) {
+            alert('任务不存在');
+            return;
+        }
+
+        document.getElementById('edit-task-id').value = taskId;
+        document.getElementById('edit-task-name').value = task.task_name || '';
+        document.getElementById('edit-task-keywords').value = (task.keywords || []).join('\n');
+        document.getElementById('edit-task-pages').value = task.max_pages || 3;
+        document.getElementById('edit-task-description').value = task.description || '';
+
+        // 设置地点
+        const locations = task.locations || (task.location ? [task.location] : []);
+        document.getElementById('edit-task-locations').value = locations.join(', ');
+
+        // 设置平台
+        const platforms = task.platforms || [];
+        document.getElementById('edit-platform-boss').checked = platforms.includes('boss');
+        document.getElementById('edit-platform-liepin').checked = platforms.includes('liepin');
+        document.getElementById('edit-platform-zhaopin').checked = platforms.includes('zhaopin');
+
+        document.getElementById('edit-task-modal').style.display = 'flex';
+    }
+
+    function hideEditTaskModal() {
+        document.getElementById('edit-task-modal').style.display = 'none';
+    }
+
+    // 保存任务编辑
+    document.getElementById('edit-task-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const taskId = document.getElementById('edit-task-id').value;
+        const platforms = [];
+        if (document.getElementById('edit-platform-boss').checked) platforms.push('boss');
+        if (document.getElementById('edit-platform-liepin').checked) platforms.push('liepin');
+        if (document.getElementById('edit-platform-zhaopin').checked) platforms.push('zhaopin');
+
+        const keywords = document.getElementById('edit-task-keywords').value
+            .split('\n')
+            .map(k => k.trim())
+            .filter(k => k);
+
+        const locationsStr = document.getElementById('edit-task-locations').value;
+        const locations = locationsStr ? locationsStr.split(',').map(l => l.trim()).filter(l => l) : [];
+
+        const update = {
+            name: document.getElementById('edit-task-name').value,
+            keywords: keywords,
+            locations: locations,
+            location: locations[0] || null,
+            platforms: platforms,
+            max_pages: parseInt(document.getElementById('edit-task-pages').value) || 3
+        };
+
+        try {
+            await apiCall(`/api/tasks/${taskId}`, {
+                method: 'PUT',
+                body: JSON.stringify(update)
+            });
+
+            hideEditTaskModal();
+            loadTasks();
+            alert('任务已更新');
+        } catch (error) {
+            alert('更新失败: ' + error.message);
+        }
+    });
+
+    // 修改 loadTasks 以缓存任务列表 + 自动恢复运行中任务面板
+    const originalLoadTasks = loadTasks;
+    loadTasks = async function () {
+        const container = document.getElementById('task-list');
+        showLoading(container);
+
+        try {
+            const tasks = await apiCall('/api/tasks');
+            tasksCache = tasks;  // 缓存任务列表
+
+            // 检查是否有正在运行的任务
+            const currentlyRunningTask = tasks.find(t => t.is_running);
+            const statusContainer = document.getElementById('running-status-container');
+
+            if (currentlyRunningTask) {
+                // 有任务正在运行
+                runningTaskId = currentlyRunningTask.id;
+                localStorage.setItem('runningTaskId', currentlyRunningTask.id);
+
+                // 如果面板没显示，则显示并启动轮询
+                if (statusContainer.style.display === 'none') {
+                    showRunningStatus(currentlyRunningTask);
+                    startStatusPolling(currentlyRunningTask.id);
+                }
+            } else {
+                // 没有任务运行，清理状态
+                if (runningTaskId !== null) {
+                    localStorage.removeItem('runningTaskId');
+                    runningTaskId = null;
+                }
+                // 隐藏面板 (如果显示中)
+                if (statusContainer.style.display !== 'none') {
+                    hideRunningStatus();
+                }
+            }
+
+            if (tasks.length === 0) {
+                showEmpty(container, '还没有采集任务，点击上方按钮创建');
+                return;
+            }
+
+            let html = '<table class="table"><thead><tr>';
+            html += '<th>任务名称</th><th>关键词</th><th>地点</th><th>平台</th><th>状态</th><th>操作</th>';
+            html += '</tr></thead><tbody>';
+
+            for (const task of tasks) {
+                const keywords = (task.keywords || []).join(', ');
+                const platforms = (task.platforms || []).map(p => getPlatformBadge(p)).join(' ');
+
+                let locationDisplay = '全部地区';
+                if (task.locations && task.locations.length > 0) {
+                    locationDisplay = task.locations.join(', ');
+                } else if (task.location) {
+                    locationDisplay = task.location;
+                }
+
+                const statusBadge = task.is_running
+                    ? '<span class="badge badge-success">运行中</span>'
+                    : (task.enabled
+                        ? '<span class="badge badge-primary">已启用</span>'
+                        : '<span class="badge badge-warning">已禁用</span>');
+
+                html += `<tr>
+                    <td><strong>${task.task_name}</strong></td>
+                    <td><span class="text-muted">${keywords}</span></td>
+                    <td><span class="text-muted" style="font-size: 0.875rem;">${locationDisplay}</span></td>
+                    <td>${platforms}</td>
+                    <td>${statusBadge}</td>
+                    <td>
+                        ${task.is_running
+                        ? `<button class="btn btn-sm btn-danger" onclick="stopTask(${task.id})">
+                                <i class="fas fa-stop"></i> 停止
+                               </button>`
+                        : `<button class="btn btn-sm btn-success" onclick="runTask(${task.id}, false)">
+                                <i class="fas fa-eye"></i> 可视化运行
+                               </button>
+                               <button class="btn btn-sm btn-secondary" onclick="runTask(${task.id}, true)">
+                                <i class="fas fa-terminal"></i> 后台运行
+                               </button>`
+                    }
+                        <button class="btn btn-sm btn-secondary" onclick="editTask(${task.id})" title="编辑">
+                            <i class="fas fa-edit"></i>
+                        </button>
+                        <button class="btn btn-sm btn-danger" onclick="deleteTask(${task.id})" title="删除">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </td>
+                </tr>`;
+            }
+
+            html += '</tbody></table>';
+            container.innerHTML = html;
+
+        } catch (error) {
+            showEmpty(container, '加载失败');
+        }
+    };
+
+    loadTasks();
+</script>
+{% endblock %}

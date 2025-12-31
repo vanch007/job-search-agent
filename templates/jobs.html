@@ -1,0 +1,603 @@
+{% extends "base.html" %}
+
+{% block title %}岗位列表 - Job Search Agent{% endblock %}
+{% block page_title %}岗位大厅{% endblock %}
+
+{% block extra_css %}
+<style>
+    .jobs-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+        flex-wrap: wrap;
+    }
+
+    .jobs-header-actions {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+    }
+
+    .filter-card {
+        padding: 1rem;
+        margin-bottom: 1rem;
+    }
+
+    .filter-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        align-items: center;
+    }
+
+    .filter-row select,
+    .filter-row input {
+        min-width: 120px;
+        flex-shrink: 0;
+    }
+
+    .filter-row .btn {
+        flex-shrink: 0;
+    }
+
+    .job-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+        gap: 1rem;
+        padding: 1rem;
+    }
+
+    @media (max-width: 900px) {
+        .job-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .job-card {
+        padding: 1.25rem;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+
+    .job-card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 0.5rem;
+    }
+
+    .job-card-title {
+        font-size: 1rem;
+        font-weight: 600;
+        color: var(--text-main);
+        line-height: 1.4;
+        flex: 1;
+        margin: 0;
+    }
+
+    .job-card-badges {
+        display: flex;
+        gap: 0.25rem;
+        flex-shrink: 0;
+    }
+
+    .job-card-company {
+        font-size: 0.875rem;
+        color: var(--text-secondary);
+    }
+
+    .job-card-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+
+    .job-card-desc {
+        font-size: 0.8rem;
+        color: var(--text-muted);
+        line-height: 1.5;
+        max-height: 60px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .job-card-desc.expanded {
+        max-height: none;
+    }
+
+    .job-card-footer {
+        display: flex;
+        gap: 0.5rem;
+        margin-top: auto;
+        padding-top: 0.75rem;
+        border-top: 1px solid var(--border);
+    }
+
+    .job-hide-btn {
+        position: absolute;
+        top: 0.75rem;
+        right: 0.75rem;
+        padding: 0.25rem 0.5rem;
+        font-size: 0.75rem;
+        opacity: 0.6;
+        transition: opacity 0.2s;
+    }
+
+    .job-card:hover .job-hide-btn {
+        opacity: 1;
+    }
+
+    .batch-bar {
+        padding: 0.75rem 1rem;
+        background: rgba(245, 158, 11, 0.1);
+        border: 1px solid rgba(245, 158, 11, 0.3);
+        border-radius: 0.5rem;
+        margin-bottom: 1rem;
+    }
+
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1rem;
+        text-align: center;
+    }
+
+    .stats-value {
+        font-size: 1.75rem;
+        font-weight: 700;
+    }
+
+    .stats-label {
+        font-size: 0.8rem;
+        color: var(--text-muted);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Page Header -->
+<div class="jobs-header">
+    <div>
+        <h1 style="font-size: 1.5rem; font-weight: 700; margin: 0;">
+            <i class="fas fa-briefcase" style="color: var(--primary);"></i> 岗位列表
+        </h1>
+        <p class="text-muted" style="margin: 0.25rem 0 0 0; font-size: 0.875rem;">浏览已采集的招聘信息</p>
+    </div>
+    <div class="jobs-header-actions">
+        <button class="btn btn-secondary btn-sm" onclick="showStats()">
+            <i class="fas fa-chart-bar"></i> 统计
+        </button>
+        <button class="btn btn-primary btn-sm" onclick="dedupeJobs()">
+            <i class="fas fa-magic"></i> 智能去重
+        </button>
+        <button class="btn btn-sm" style="background: var(--danger); color: white;" onclick="clearAllJobs()">
+            <i class="fas fa-trash"></i> 清空
+        </button>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="card filter-card">
+    <div class="filter-row">
+        <select id="filter-platform" class="form-control" onchange="loadJobs()">
+            <option value="">所有平台</option>
+            <option value="boss">Boss直聘</option>
+            <option value="liepin">猎聘</option>
+            <option value="zhaopin">智联招聘</option>
+        </select>
+
+        <select id="filter-match" class="form-control" onchange="loadJobs()">
+            <option value="">匹配状态</option>
+            <option value="true">已匹配</option>
+            <option value="false">未匹配</option>
+        </select>
+
+        <select id="filter-relevant" class="form-control" onchange="loadJobs()">
+            <option value="true" selected>仅相关</option>
+            <option value="false">全部</option>
+        </select>
+
+        <select id="filter-description" class="form-control" onchange="loadJobs()">
+            <option value="">详情状态</option>
+            <option value="true">有详情</option>
+            <option value="false">无详情</option>
+        </select>
+
+        <input type="text" id="filter-location" class="form-control" placeholder="地点..." onkeyup="debounceSearch()">
+
+        <select id="sort-by" class="form-control" onchange="loadJobs()">
+            <option value="">排序</option>
+            <option value="score">按评分</option>
+            <option value="company">按公司</option>
+            <option value="date">按日期</option>
+        </select>
+
+        <input type="text" id="filter-keyword" class="form-control" style="min-width: 160px;" placeholder="搜索关键词..."
+            onkeyup="debounceSearch()">
+
+        <button class="btn btn-primary btn-sm" onclick="loadJobs()">
+            <i class="fas fa-search"></i>
+        </button>
+        <button class="btn btn-secondary btn-sm" onclick="clearFilters()">
+            <i class="fas fa-undo"></i>
+        </button>
+        <button class="btn btn-secondary btn-sm" onclick="toggleExpandAll()">
+            <i class="fas fa-expand-alt" id="expand-icon"></i>
+        </button>
+    </div>
+</div>
+
+<!-- Batch Actions (hidden by default) -->
+<div id="batch-actions" class="batch-bar" style="display: none;">
+    <div class="flex justify-between items-center">
+        <div class="flex items-center gap-2">
+            <input type="checkbox" id="select-all" onchange="toggleSelectAll()">
+            <label for="select-all">已选 <strong id="selected-count">0</strong> 个</label>
+        </div>
+        <div class="flex gap-2">
+            <button class="btn btn-sm btn-primary" onclick="fetchDetailsForSelected()">
+                <i class="fas fa-download"></i> 采集详情
+            </button>
+            <button class="btn btn-sm" style="background: var(--danger); color: white;" onclick="hideSelectedJobs()">
+                <i class="fas fa-eye-slash"></i> 隐藏
+            </button>
+            <button class="btn btn-sm btn-secondary" onclick="cancelSelection()">取消</button>
+        </div>
+    </div>
+</div>
+
+<!-- Stats Panel (hidden by default) -->
+<div id="stats-panel" class="card mb-4" style="display: none;">
+    <div class="card-header">
+        <h3 class="card-title"><i class="fas fa-chart-pie"></i> 岗位统计</h3>
+        <button class="btn btn-sm btn-secondary" onclick="hideStats()"><i class="fas fa-times"></i></button>
+    </div>
+    <div id="stats-content" style="padding: 1.5rem;"></div>
+</div>
+
+<!-- Job List Card -->
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fas fa-list"></i> 岗位 (<span id="job-count">0</span>)
+        </h2>
+        <div class="flex gap-2">
+            <button class="btn btn-sm btn-primary" onclick="toggleBatchMode()">
+                <i class="fas fa-check-square"></i> 批量
+            </button>
+            <button class="btn btn-sm btn-secondary" onclick="loadJobs()">
+                <i class="fas fa-sync-alt"></i>
+            </button>
+        </div>
+    </div>
+    <div id="job-list">
+        <div style="display: flex; justify-content: center; padding: 3rem;">
+            <div class="spinner"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let searchTimeout;
+    let expandAll = false;
+    let currentJobs = [];
+    let batchMode = false;
+    let selectedJobs = new Set();
+
+    function showToast(message, type = 'info') {
+        const existing = document.querySelector('.toast-notification');
+        if (existing) existing.remove();
+
+        const toast = document.createElement('div');
+        toast.className = `toast-notification toast-${type}`;
+        toast.innerHTML = `<span>${message}</span><button onclick="this.parentElement.remove()" style="background:none;border:none;color:inherit;cursor:pointer;margin-left:10px;">×</button>`;
+        toast.style.cssText = `
+            position: fixed; top: 20px; right: 20px; padding: 12px 20px; border-radius: 8px;
+            color: white; z-index: 10000; display: flex; align-items: center; gap: 10px;
+            max-width: 400px; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            background: ${type === 'success' ? '#22c55e' : type === 'error' ? '#ef4444' : type === 'warning' ? '#f59e0b' : '#6366f1'};
+        `;
+        document.body.appendChild(toast);
+        setTimeout(() => toast.remove(), 5000);
+    }
+
+    function debounceSearch() {
+        clearTimeout(searchTimeout);
+        searchTimeout = setTimeout(loadJobs, 500);
+    }
+
+    function clearFilters() {
+        document.getElementById('filter-platform').value = '';
+        document.getElementById('filter-match').value = '';
+        document.getElementById('filter-keyword').value = '';
+        document.getElementById('filter-location').value = '';
+        document.getElementById('sort-by').value = '';
+        document.getElementById('filter-relevant').value = 'true';
+        document.getElementById('filter-description').value = '';
+        loadJobs();
+    }
+
+    function toggleExpandAll() {
+        expandAll = !expandAll;
+        document.getElementById('expand-icon').className = expandAll ? 'fas fa-compress-alt' : 'fas fa-expand-alt';
+        renderJobs(currentJobs);
+    }
+
+    function toggleBatchMode() {
+        batchMode = !batchMode;
+        selectedJobs.clear();
+        document.getElementById('batch-actions').style.display = batchMode ? 'block' : 'none';
+        document.getElementById('select-all').checked = false;
+        updateSelectedCount();
+        renderJobs(currentJobs);
+    }
+
+    function cancelSelection() {
+        batchMode = false;
+        selectedJobs.clear();
+        document.getElementById('batch-actions').style.display = 'none';
+        renderJobs(currentJobs);
+    }
+
+    function toggleSelectAll() {
+        const selectAll = document.getElementById('select-all').checked;
+        if (selectAll) {
+            currentJobs.forEach(job => selectedJobs.add(job.id));
+        } else {
+            selectedJobs.clear();
+        }
+        updateSelectedCount();
+        renderJobs(currentJobs);
+    }
+
+    function toggleJobSelect(jobId) {
+        if (selectedJobs.has(jobId)) {
+            selectedJobs.delete(jobId);
+        } else {
+            selectedJobs.add(jobId);
+        }
+        updateSelectedCount();
+    }
+
+    function updateSelectedCount() {
+        document.getElementById('selected-count').textContent = selectedJobs.size;
+    }
+
+    async function hideSelectedJobs() {
+        if (selectedJobs.size === 0) {
+            showToast('请先选择要隐藏的岗位', 'warning');
+            return;
+        }
+        if (!confirm(`确定要隐藏选中的 ${selectedJobs.size} 个岗位吗？`)) return;
+        try {
+            const result = await apiCall('/api/jobs/hide-batch', {
+                method: 'POST',
+                body: JSON.stringify({ job_ids: Array.from(selectedJobs) })
+            });
+            showToast(result.message, 'success');
+            cancelSelection();
+            loadJobs();
+        } catch (error) {
+            showToast('隐藏失败: ' + error.message, 'error');
+        }
+    }
+
+    async function deleteJob(jobId, jobTitle) {
+        if (!confirm(`隐藏岗位 "${jobTitle}"？`)) return;
+        try {
+            await apiCall(`/api/jobs/${encodeURIComponent(jobId)}`, { method: 'DELETE' });
+            showToast('已隐藏', 'success');
+            loadJobs();
+        } catch (error) {
+            showToast('隐藏失败', 'error');
+        }
+    }
+
+    async function refreshJob(jobId) {
+        if (!confirm('重新采集详情可能耗时较长，是否继续？')) return;
+        const btn = event.target.closest('button');
+        const originalHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+        try {
+            await apiCall(`/api/jobs/${encodeURIComponent(jobId)}/refresh`, { method: 'POST' });
+            showToast('采集成功', 'success');
+            loadJobs();
+        } catch (error) {
+            showToast('采集失败', 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = originalHtml;
+        }
+    }
+
+    async function clearAllJobs() {
+        const platform = document.getElementById('filter-platform').value;
+        if (!confirm(platform ? `清空 ${platform} 的所有岗位？` : '清空所有岗位？')) return;
+        try {
+            const url = platform ? `/api/jobs/clear?platform=${platform}` : '/api/jobs/clear';
+            await apiCall(url, { method: 'DELETE' });
+            showToast('已清空', 'success');
+            loadJobs();
+        } catch (error) {
+            showToast('清空失败', 'error');
+        }
+    }
+
+    async function dedupeJobs() {
+        if (!confirm('智能去重将使用 AI 分析重复岗位，是否继续？')) return;
+        showToast('正在去重...', 'info');
+        try {
+            const response = await fetch('/api/jobs/dedupe', { method: 'POST' });
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split('\n\n');
+                buffer = lines.pop() || '';
+                for (const line of lines) {
+                    if (line.startsWith('data: ')) {
+                        try {
+                            const data = JSON.parse(line.replace('data: ', ''));
+                            if (data.type === 'complete') {
+                                showToast(data.message, 'success');
+                                loadJobs();
+                            }
+                        } catch (e) { }
+                    }
+                }
+            }
+        } catch (error) {
+            showToast('去重失败', 'error');
+        }
+    }
+
+    async function showStats() {
+        const panel = document.getElementById('stats-panel');
+        const content = document.getElementById('stats-content');
+        panel.style.display = 'block';
+        content.innerHTML = '<div style="text-align: center; padding: 2rem;"><div class="spinner"></div></div>';
+
+        try {
+            const stats = await apiCall('/api/jobs/stats');
+            let platformHtml = '';
+            for (const [p, count] of Object.entries(stats.by_platform || {})) {
+                platformHtml += `<span class="badge" style="margin-right: 4px;">${p}: ${count}</span>`;
+            }
+            content.innerHTML = `
+                <div class="stats-grid">
+                    <div><div class="stats-value" style="color: var(--primary);">${stats.total_jobs}</div><div class="stats-label">总岗位</div></div>
+                    <div><div class="stats-value" style="color: var(--secondary);">${stats.history?.relevant || 0}</div><div class="stats-label">相关</div></div>
+                    <div><div class="stats-value" style="color: var(--danger);">${stats.history?.irrelevant || 0}</div><div class="stats-label">已过滤</div></div>
+                </div>
+                <div style="margin-top: 1rem; text-align: center;">${platformHtml || '无数据'}</div>
+            `;
+        } catch (error) {
+            content.innerHTML = '<div style="text-align: center; color: var(--danger);">加载失败</div>';
+        }
+    }
+
+    function hideStats() {
+        document.getElementById('stats-panel').style.display = 'none';
+    }
+
+    function renderJobs(jobs) {
+        const container = document.getElementById('job-list');
+        if (jobs.length === 0) {
+            showEmpty(container, '没有找到岗位，请先运行采集任务');
+            return;
+        }
+
+        let html = '<div class="job-grid">';
+        for (const job of jobs.slice(0, 100)) {
+            const salaryText = job.salary || '面议';
+            const descText = job.description ? (expandAll ? job.description : job.description.substring(0, 120) + '...') : '';
+            const isSelected = selectedJobs.has(job.id);
+
+            html += `
+                <div class="card job-card ${isSelected ? 'selected' : ''}" style="${isSelected ? 'border-color: var(--primary);' : ''}">
+                    <button class="btn btn-sm job-hide-btn" onclick="deleteJob('${job.id}', '${(job.title || '').replace(/'/g, "\\'")}')" title="隐藏">
+                        <i class="fas fa-eye-slash"></i>
+                    </button>
+
+                    <div class="job-card-header">
+                        ${batchMode ? `<input type="checkbox" ${isSelected ? 'checked' : ''} onchange="toggleJobSelect('${job.id}')" style="margin-right: 0.5rem;">` : ''}
+                        <h3 class="job-card-title">${job.title || '-'}</h3>
+                        <div class="job-card-badges">
+                            ${job.match_score ? `<span class="badge ${job.match_score >= 80 ? 'badge-success' : (job.match_score >= 60 ? 'badge-warning' : 'badge-secondary')}">${job.match_score}分</span>` : ''}
+                            ${getPlatformBadge(job.platform)}
+                        </div>
+                    </div>
+
+                    <div class="job-card-company">${job.company || '-'}</div>
+
+                    <div class="job-card-tags">
+                        <span class="badge badge-primary">${salaryText}</span>
+                        ${job.location ? `<span class="badge badge-secondary">${job.location}</span>` : ''}
+                        ${job.experience ? `<span class="badge badge-secondary">${job.experience}</span>` : ''}
+                    </div>
+
+                    ${descText ? `<div class="job-card-desc ${expandAll ? 'expanded' : ''}">${descText}</div>` : ''}
+
+                    <div class="job-card-footer">
+                        <a href="${job.url}" target="_blank" class="btn btn-sm btn-secondary">
+                            <i class="fas fa-external-link-alt"></i> 查看
+                        </a>
+                        ${!job.description ? `<button class="btn btn-sm btn-primary" onclick="refreshJob('${job.id}')"><i class="fas fa-sync-alt"></i> 采集详情</button>` : ''}
+                    </div>
+                </div>
+            `;
+        }
+        html += '</div>';
+        if (jobs.length > 100) {
+            html += `<div style="text-align: center; padding: 1rem; color: var(--text-muted);">显示前 100 个，共 ${jobs.length} 个</div>`;
+        }
+        container.innerHTML = html;
+    }
+
+    async function loadJobs() {
+        const container = document.getElementById('job-list');
+        showLoading(container);
+
+        const platform = document.getElementById('filter-platform').value;
+        const keyword = document.getElementById('filter-keyword').value;
+        const location = document.getElementById('filter-location').value;
+        const hasMatch = document.getElementById('filter-match').value;
+        const onlyRelevant = document.getElementById('filter-relevant').value;
+        const hasDescription = document.getElementById('filter-description').value;
+        const sortBy = document.getElementById('sort-by').value;
+
+        let url = '/api/jobs?';
+        if (platform) url += `platform=${platform}&`;
+        if (keyword) url += `keyword=${encodeURIComponent(keyword)}&`;
+        if (location) url += `location=${encodeURIComponent(location)}&`;
+        if (hasMatch) url += `has_match=${hasMatch}&`;
+        if (onlyRelevant) url += `only_relevant=${onlyRelevant}&`;
+        if (hasDescription) url += `has_description=${hasDescription}&`;
+        if (sortBy) url += `sort_by=${sortBy}&`;
+
+        try {
+            const jobs = await apiCall(url);
+            currentJobs = jobs;
+            selectedJobs.clear();
+            updateSelectedCount();
+            document.getElementById('job-count').textContent = jobs.length;
+            renderJobs(jobs);
+        } catch (error) {
+            showEmpty(container, '加载失败');
+        }
+    }
+
+    async function fetchDetailsForSelected() {
+        if (selectedJobs.size === 0) {
+            showToast('请先选择岗位', 'warning');
+            return;
+        }
+        if (!confirm(`采集 ${selectedJobs.size} 个岗位的详情？`)) return;
+        showToast(`正在采集 ${selectedJobs.size} 个岗位...`, 'info');
+        try {
+            const response = await apiCall('/api/jobs/fetch-details-batch', {
+                method: 'POST',
+                body: JSON.stringify({ job_ids: Array.from(selectedJobs) })
+            });
+            showToast(response.message, 'success');
+            loadJobs();
+            cancelSelection();
+        } catch (error) {
+            showToast(`采集失败: ${error.message}`, 'error');
+        }
+    }
+
+    loadJobs();
+</script>
+{% endblock %}

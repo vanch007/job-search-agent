@@ -1,0 +1,596 @@
+{% extends "base.html" %}
+
+{% block title %}智能匹配 - Job Search Agent{% endblock %}
+{% block page_title %}智能匹配{% endblock %}
+
+{% block content %}
+<!-- Match Configuration -->
+<div class="card mb-4">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fas fa-magic"></i> 开始匹配
+        </h2>
+    </div>
+
+    <div style="padding: 1.5rem;">
+        <form id="match-form">
+            <div class="grid grid-2">
+                <div class="form-group">
+                    <label class="form-label">选择简历 <span class="text-danger">*</span></label>
+                    <select id="match-resume" class="form-select" required>
+                        <option value="">-- 请选择简历 --</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">&nbsp;</label>
+                    <button type="submit" class="btn btn-primary" style="width: 100%;">
+                        <i class="fas fa-play"></i> 开始智能匹配
+                    </button>
+                </div>
+            </div>
+        </form>
+
+        <div id="match-progress" style="display: none; margin-top: 1rem;">
+            <div class="alert alert-info">
+                <i class="fas fa-spinner fa-spin"></i>
+                <span>正在匹配中，AI 正在分析岗位细节...</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Comprehensive Suggestion -->
+<div id="comprehensive-suggestion" class="card mb-4" style="display: none;">
+    <div class="card-header"
+        style="background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(16, 185, 129, 0.1));">
+        <h2 class="card-title text-primary">
+            <i class="fas fa-lightbulb"></i> 简历优化建议
+        </h2>
+        <button id="generate-optimization-btn" class="btn btn-sm btn-secondary" onclick="generateResumeOptimization()">
+            <i class="fas fa-sync-alt"></i> 重新生成
+        </button>
+    </div>
+    <div id="suggestion-content" style="padding: 1.5rem; line-height: 1.8;">
+    </div>
+</div>
+
+<!-- Match Results -->
+<div class="card">
+    <div class="card-header">
+        <div class="flex items-center gap-4">
+            <h2 class="card-title">
+                <i class="fas fa-trophy"></i> 匹配结果
+            </h2>
+            <span id="result-count" class="badge badge-primary">0 个岗位</span>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <select id="filter-score" class="form-select" style="width: auto; padding: 0.4rem 2rem 0.4rem 0.8rem;"
+                onchange="filterResults()">
+                <option value="">全部分数</option>
+                <option value="80">🟢 80分以上</option>
+                <option value="60">🟡 60分以上</option>
+            </select>
+            <button class="btn btn-secondary" onclick="loadMatchResults()" style="padding: 0.4rem 0.8rem;">
+                <i class="fas fa-sync-alt"></i>
+            </button>
+        </div>
+    </div>
+
+    <div id="match-results" style="padding: 1.5rem;">
+        <div class="loading">
+            <div class="spinner"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Generate Optimization Trigger -->
+<div id="generate-optimization-card" class="card fade-in"
+    style="display: none; margin-top: 1.5rem; border: 1px dashed var(--primary); background: rgba(99, 102, 241, 0.05);">
+    <div style="padding: 1.5rem; text-align: center;">
+        <h3 class="text-primary mb-2"><i class="fas fa-sparkles"></i> 发现高匹配岗位</h3>
+        <p class="text-muted mb-3">AI 可以分析这些高分岗位的共同特点，为您生成通过率更高的简历修改方案。</p>
+        <button class="btn btn-primary" onclick="generateResumeOptimization()">
+            <i class="fas fa-magic"></i> 生成简历优化方案
+        </button>
+    </div>
+</div>
+
+<!-- Interview Tips Modal -->
+<div id="interview-modal" class="modal">
+    <div class="modal-backdrop" onclick="closeInterviewModal()"></div>
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 class="modal-title">
+                <i class="fas fa-user-tie text-primary"></i>
+                <span id="interview-modal-title">面试准备</span>
+            </h2>
+            <button class="modal-close" onclick="closeInterviewModal()">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <div id="interview-modal-body" class="modal-body">
+            <div class="loading">
+                <div class="spinner"></div>
+                <p class="mt-2 text-muted">AI 正在根据 JD 生成针对性面试题...</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script>
+    let allResults = [];
+    let currentResumeId = null;
+
+    // Load resumes
+    async function loadResumes() {
+        try {
+            const resumes = await apiCall('/api/resume');
+            const select = document.getElementById('match-resume');
+
+            resumes.forEach(resume => {
+                const option = document.createElement('option');
+                option.value = resume.id;
+                option.textContent = resume.profile?.name || resume.filename || resume.id.substring(0, 8);
+                select.appendChild(option);
+            });
+
+            // Check URL param
+            const urlParams = new URLSearchParams(window.location.search);
+            const resumeId = urlParams.get('resume_id');
+            if (resumeId) {
+                select.value = resumeId;
+                loadMatchResultsByResumeId(resumeId);
+            }
+        } catch (e) {
+            console.error(e);
+        }
+    }
+
+    // Handle Match Form
+    document.getElementById('match-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const resumeId = document.getElementById('match-resume').value;
+        if (!resumeId) return;
+
+        const progress = document.getElementById('match-progress');
+        progress.style.display = 'block';
+
+        try {
+            const formData = new FormData();
+            formData.append('resume_id', resumeId);
+
+            const res = await fetch('/api/match', { method: 'POST', body: formData });
+            const data = await res.json();
+
+            progress.innerHTML = `<div class="alert alert-success"><i class="fas fa-check"></i> ${data.message}</div>`;
+            setTimeout(() => progress.style.display = 'none', 3000);
+
+            if (data.data?.comprehensive_suggestion) {
+                showSuggestion(data.data.comprehensive_suggestion);
+            }
+
+            currentResumeId = resumeId;
+            loadMatchResultsByResumeId(resumeId);
+
+        } catch (error) {
+            progress.innerHTML = `<div class="alert alert-danger">匹配失败: ${error.message}</div>`;
+        }
+    });
+
+    async function loadMatchResultsByResumeId(resumeId) {
+        currentResumeId = resumeId;
+        const container = document.getElementById('match-results');
+        showLoading(container);
+
+        try {
+            // Try to load cached results JSON
+            const data = await apiCall(`/api/matches/match_${resumeId}.json`);
+            allResults = data.results || [];
+
+            // Update UI
+            document.getElementById('result-count').textContent = `${allResults.length} 个岗位`;
+
+            if (data.comprehensive_suggestion) {
+                showSuggestion(data.comprehensive_suggestion);
+            } else if (allResults.some(r => r.score >= 80)) {
+                // Show optimization trigger if we have good matches but no suggestion yet
+                document.getElementById('generate-optimization-card').style.display = 'block';
+            }
+
+            renderResults(allResults);
+        } catch (error) {
+            // Fallback: load from DB API
+            try {
+                const matches = await apiCall('/api/matches');
+                const relevant = matches.filter(m => m.resume_id === resumeId);
+                // Note: Structure might differ slightly depending on API
+                // For simplicity assuming list_matches returns flat list of results for now or we need specific endpoint
+                // If the static json fails, we might just show empty or "please match first"
+                if (relevant.length > 0) {
+                    // TODO: Adapt if structure differs
+                    renderResults([]);
+                } else {
+                    showEmpty(container, '暂无匹配结果，请点击开始匹配');
+                }
+            } catch (e) {
+                showEmpty(container, '暂无匹配结果');
+            }
+        }
+    }
+
+    // Default load: get latest matches
+    async function loadMatchResults() {
+        if (currentResumeId) return loadMatchResultsByResumeId(currentResumeId);
+
+        const container = document.getElementById('match-results');
+        showLoading(container);
+
+        try {
+            const matches = await apiCall('/api/matches');
+            if (matches.length === 0) {
+                showEmpty(container, '请先选择简历开始匹配');
+                return;
+            }
+            // Load latest
+            const latest = matches[0];
+            const select = document.getElementById('match-resume');
+            if (select.querySelector(`option[value="${latest.resume_id}"]`)) {
+                select.value = latest.resume_id;
+                loadMatchResultsByResumeId(latest.resume_id);
+            } else {
+                showEmpty(container, '请选择简历');
+            }
+        } catch (e) {
+            showEmpty(container, '加载失败');
+        }
+    }
+
+    function renderResults(results) {
+        const container = document.getElementById('match-results');
+        if (results.length === 0) {
+            showEmpty(container, '没有符合条件的结果');
+            return;
+        }
+
+        let html = '<div class="grid grid-1 gap-4">';
+        results.forEach((r, idx) => {
+            const scoreClass = r.score >= 80 ? 'text-success' : (r.score >= 60 ? 'text-warning' : 'text-danger');
+            const borderColor = r.score >= 80 ? '#10b981' : (r.score >= 60 ? '#f59e0b' : '#ef4444');
+            const jobId = r.job?.id || idx;
+
+            html += `
+                <div class="match-card" style="border-left: 4px solid ${borderColor}">
+                    <div class="match-header" onclick="toggleDetail('${jobId}')">
+                        <div class="flex-1">
+                            <div class="flex items-center gap-2 mb-1">
+                                ${idx < 3 ? `<span class="badge badge-primary">TOP ${idx + 1}</span>` : ''}
+                                <h3 class="text-main font-bold text-lg">${r.job?.title || 'Unknown Job'}</h3>
+                                <span class="badge bg-input text-muted text-sm">${r.job?.salary || '薪资面议'}</span>
+                            </div>
+                            <div class="text-muted flex gap-2 text-sm">
+                                <span><i class="fas fa-building"></i> ${r.job?.company || '-'}</span>
+                                <span><i class="fas fa-map-marker-alt"></i> ${r.job?.location || '远程'}</span>
+                                <span class="badge badge-${r.match_level === 'High' ? 'success' : 'warning'}">${r.match_level}</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-4">
+                            <div class="text-center">
+                                <span class="block text-2xl font-bold ${scoreClass}">${r.score}</span>
+                                <span class="text-xs text-muted">匹配度</span>
+                            </div>
+                            <i class="fas fa-chevron-down text-muted transition-transform" id="icon-${jobId}"></i>
+                        </div>
+                    </div>
+                    
+                    <div id="detail-${jobId}" class="match-detail hidden">
+                        <div class="detail-grid mt-4">
+                            ${r.highlights?.length ? `
+                            <div class="detail-section">
+                                <h4 class="text-success mb-2"><i class="fas fa-check-circle"></i> 匹配亮点</h4>
+                                <ul class="list-disc pl-4 text-sm space-y-1 text-muted">
+                                    ${r.highlights.map(h => `<li>${h}</li>`).join('')}
+                                </ul>
+                            </div>` : ''}
+                            
+                            ${r.gaps?.length ? `
+                            <div class="detail-section">
+                                <h4 class="text-warning mb-2"><i class="fas fa-exclamation-triangle"></i> 能力差距</h4>
+                                <ul class="list-disc pl-4 text-sm space-y-1 text-muted">
+                                    ${r.gaps.map(g => `<li>${g}</li>`).join('')}
+                                </ul>
+                            </div>` : ''}
+                        </div>
+                        
+                        ${r.reasons?.length ? `
+                        <div class="mt-4 p-3 bg-input rounded">
+                            <h4 class="text-sm font-bold mb-2"><i class="fas fa-search"></i> 匹配分析</h4>
+                            <p class="text-sm text-muted">${r.reasons.join(' ')}</p>
+                        </div>` : ''}
+
+                        <div class="flex gap-2 mt-4 pt-4 border-t border-glass">
+                            <a href="${r.job?.url}" target="_blank" class="btn btn-secondary btn-sm">
+                                <i class="fas fa-external-link-alt"></i> 岗位详情
+                            </a>
+                            <button class="btn btn-primary btn-sm" onclick="openInterviewModal('${r.job?.id}', '${escapeHtml(r.job?.title)}', '${escapeHtml(r.job?.company)}')">
+                                <i class="fas fa-robot"></i> 面试模拟
+                            </button>
+                             <button class="btn btn-success btn-sm" onclick="analyzeSkills('${currentResumeId}')">
+                                <i class="fas fa-chart-radar"></i> 技能分析
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+        html += '</div>';
+        container.innerHTML = html;
+    }
+
+    function toggleDetail(id) {
+        const detail = document.getElementById(`detail-${id}`);
+        const icon = document.getElementById(`icon-${id}`);
+        detail.classList.toggle('hidden');
+        icon.style.transform = detail.classList.contains('hidden') ? 'rotate(0)' : 'rotate(180deg)';
+    }
+
+    function filterResults() {
+        const min = document.getElementById('filter-score').value;
+        if (!min) return renderResults(allResults);
+        renderResults(allResults.filter(r => r.score >= parseInt(min)));
+    }
+
+    function showSuggestion(text) {
+        const container = document.getElementById('comprehensive-suggestion');
+        container.style.display = 'block';
+        document.getElementById('suggestion-content').innerHTML = marked.parse(text);
+        document.getElementById('generate-optimization-card').style.display = 'none';
+    }
+
+    // --- Interview Modal Logic ---
+    async function openInterviewModal(jobId, title, company) {
+        const modal = document.getElementById('interview-modal');
+        const body = document.getElementById('interview-modal-body');
+        document.getElementById('interview-modal-title').textContent = `${title} @ ${company}`;
+
+        modal.classList.add('open');
+        body.innerHTML = '<div class="loading"><div class="spinner"></div><p class="mt-2">正在生成面试锦囊...</p></div>';
+
+        try {
+            const formData = new FormData();
+            formData.append('resume_id', currentResumeId);
+            formData.append('job_id', jobId);
+
+            const res = await fetch('/api/interview-tips', { method: 'POST', body: formData });
+            const data = await res.json();
+
+            if (data.success && data.tips) {
+                renderInterviewTips(data.tips);
+            } else {
+                throw new Error(data.detail || '生成失败');
+            }
+        } catch (e) {
+            body.innerHTML = `<div class="alert alert-danger">${e.message}</div>`;
+        }
+    }
+
+    function renderInterviewTips(tips) {
+        // Handle parsing errors
+        if (tips.parse_error) {
+            document.getElementById('interview-modal-body').innerText = tips.raw_response;
+            return;
+        }
+
+        let html = '<div class="space-y-6">';
+
+        // 1. Technical Questions
+        if (tips.technical_questions?.length) {
+            html += `
+                <section>
+                    <h3 class="text-lg font-bold text-primary mb-3"><i class="fas fa-code"></i> 技术考核点</h3>
+                    <div class="space-y-4">
+                        ${tips.technical_questions.map((q, i) => `
+                        <div class="bg-input rounded p-4 border border-hover">
+                            <div class="flex justify-between mb-2">
+                                <span class="font-bold text-main">Q${i + 1}: ${q.question}</span>
+                                <span class="badge badge-warning text-xs">${q.difficulty}</span>
+                            </div>
+                            <p class="text-sm text-muted mb-2"><strong>考察点:</strong> ${q.focus_area}</p>
+                            <div class="bg-card p-3 rounded text-sm text-text-secondary border-l-2 border-primary">
+                                <strong>参考回答:</strong> ${q.sample_answer || q.answer_framework}
+                            </div>
+                        </div>
+                        `).join('')}
+                    </div>
+                </section>
+            `;
+        }
+
+        // 2. Behavioral (STAR)
+        if (tips.behavioral_questions?.length) {
+            html += `
+                <section>
+                    <h3 class="text-lg font-bold text-success mb-3"><i class="fas fa-users"></i> 行为面试 (STAR)</h3>
+                    <div class="space-y-4">
+                        ${tips.behavioral_questions.map((q, i) => `
+                        <div class="bg-input rounded p-4 border border-hover">
+                            <p class="font-bold text-main mb-2">Q${i + 1}: ${q.question}</p>
+                            <p class="text-sm text-muted mb-2"><strong>意图:</strong> ${q.intent}</p>
+                            <p class="text-sm text-success"><i class="fas fa-check"></i> 建议引用经历: ${q.relevant_experience}</p>
+                        </div>
+                        `).join('')}
+                    </div>
+                </section>
+            `;
+        }
+
+        html += '</div>';
+        document.getElementById('interview-modal-body').innerHTML = html;
+    }
+
+    function closeInterviewModal() {
+        document.getElementById('interview-modal').classList.remove('open');
+    }
+
+    async function generateResumeOptimization() {
+        // Logic for generating optimization (same as before but simplified UI trigger)
+        const btn = document.getElementById('generate-optimization-btn');
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 生成中';
+
+        try {
+            const formData = new FormData();
+            formData.append('resume_id', currentResumeId);
+            formData.append('min_score', 80);
+
+            const res = await fetch('/api/generate-resume-optimization', { method: 'POST', body: formData });
+            const data = await res.json();
+
+            if (data.success) {
+                showSuggestion(data.optimization);
+            }
+        } catch (e) {
+            alert('生成失败: ' + e.message);
+        } finally {
+            btn.innerHTML = '<i class="fas fa-sync-alt"></i> 重新生成';
+        }
+    }
+
+    function analyzeSkills(resumeId) {
+        // Placeholder for skill analysis navigation or modal
+        window.location.href = `/settings#skills?resume_id=${resumeId}`; // Or open a modal
+        alert('技能分析功能即将上线');
+    }
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return str.replace(/'/g, "\\'");
+    }
+
+    // Init
+    loadResumes();
+</script>
+
+<style>
+    .match-card {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: 0.75rem;
+        padding: 0;
+        transition: transform 0.2s, box-shadow 0.2s;
+        overflow: hidden;
+    }
+
+    .match-card:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--shadow);
+    }
+
+    .match-header {
+        padding: 1.25rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        cursor: pointer;
+        background: rgba(255, 255, 255, 0.02);
+    }
+
+    .match-header:hover {
+        background: rgba(255, 255, 255, 0.05);
+    }
+
+    .match-detail {
+        padding: 1.25rem;
+        border-top: 1px solid var(--border);
+        background: rgba(0, 0, 0, 0.1);
+        animation: slideDown 0.3s ease-out;
+    }
+
+    .detail-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 1.5rem;
+    }
+
+    @keyframes slideDown {
+        from {
+            opacity: 0;
+            transform: translateY(-10px);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .hidden {
+        display: none;
+    }
+
+    /* Modal */
+    .modal {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.3s;
+    }
+
+    .modal.open {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    .modal-backdrop {
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.6);
+        backdrop-filter: blur(4px);
+    }
+
+    .modal-content {
+        position: relative;
+        background: #1e293b;
+        width: 90%;
+        max-width: 800px;
+        max-height: 85vh;
+        border-radius: 1rem;
+        border: 1px solid var(--border);
+        box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3);
+        display: flex;
+        flex-direction: column;
+    }
+
+    .modal-header {
+        padding: 1rem 1.5rem;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .modal-body {
+        padding: 1.5rem;
+        overflow-y: auto;
+    }
+
+    .modal-close {
+        background: transparent;
+        border: none;
+        margin: 0.5rem 0 0 0;
+        padding-left: 1.25rem;
+    }
+
+    .checklist-group li {
+        margin-bottom: 0.25rem;
+    }
+</style>
+{% endblock %}

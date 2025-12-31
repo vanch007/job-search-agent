@@ -1,0 +1,273 @@
+{% extends "base.html" %}
+
+{% block title %}首页 - Job Search Agent{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+    <h1 style="font-size: 2rem; font-weight: 700;">
+        <i class="fas fa-rocket text-primary"></i> 欢迎使用智能求职助手
+    </h1>
+    <p class="text-muted mt-1">多平台招聘信息采集与 AI 智能分析</p>
+</div>
+
+<!-- Stats -->
+<div class="grid grid-4 mb-3" id="stats-grid">
+    <div class="stat-card">
+        <div class="stat-value" id="stat-resumes">-</div>
+        <div class="stat-label">简历</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" id="stat-jobs">-</div>
+        <div class="stat-label">采集岗位</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" id="stat-matches">-</div>
+        <div class="stat-label">匹配结果</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" id="stat-tasks">-</div>
+        <div class="stat-label">任务数</div>
+    </div>
+</div>
+
+<!-- Quick Actions -->
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fas fa-bolt"></i> 快速开始
+        </h2>
+    </div>
+
+    <div class="grid grid-3">
+        <div class="card"
+            style="background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(99, 102, 241, 0.05));">
+            <h3 class="mb-2"><i class="fas fa-file-upload text-primary"></i> 第一步：上传简历</h3>
+            <p class="text-muted mb-2">上传您的简历或输入个人信息，AI 将自动分析您的技能和经验。</p>
+            <a href="/resume" class="btn btn-primary">
+                <i class="fas fa-arrow-right"></i> 上传简历
+            </a>
+        </div>
+
+        <div class="card"
+            style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(16, 185, 129, 0.05));">
+            <h3 class="mb-2"><i class="fas fa-search text-success"></i> 第二步：采集岗位</h3>
+            <p class="text-muted mb-2">从 Boss直聘、猎聘、智联招聘等平台自动采集招聘信息。</p>
+            <a href="/tasks" class="btn btn-success">
+                <i class="fas fa-arrow-right"></i> 创建任务
+            </a>
+        </div>
+
+        <div class="card"
+            style="background: linear-gradient(135deg, rgba(245, 158, 11, 0.1), rgba(245, 158, 11, 0.05));">
+            <h3 class="mb-2"><i class="fas fa-magic text-warning"></i> 第三步：智能匹配</h3>
+            <p class="text-muted mb-2">AI 分析简历与岗位匹配度，并给出简历优化建议。</p>
+            <a href="/matches" class="btn btn-secondary" style="background: var(--warning);">
+                <i class="fas fa-arrow-right"></i> 查看匹配
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- System Status -->
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fas fa-server"></i> 系统状态
+        </h2>
+        <button class="btn btn-sm btn-secondary" onclick="refreshStatus()">
+            <i class="fas fa-sync-alt"></i> 刷新
+        </button>
+    </div>
+
+    <div id="system-status">
+        <div class="loading">
+            <div class="spinner"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    async function loadStats() {
+        try {
+            const [resumes, jobs, matches, tasks] = await Promise.all([
+                apiCall('/api/resume'),
+                apiCall('/api/jobs'),
+                apiCall('/api/matches'),
+                apiCall('/api/tasks')
+            ]);
+
+            document.getElementById('stat-resumes').textContent = resumes.length || 0;
+            document.getElementById('stat-jobs').textContent = jobs.length || 0;
+            document.getElementById('stat-matches').textContent = matches.length || 0;
+            document.getElementById('stat-tasks').textContent = tasks.length || 0;
+        } catch (error) {
+            console.error('Failed to load stats:', error);
+        }
+    }
+
+    // LLM 提供商配置
+    const LLM_PROVIDERS = [
+        { id: 'vertex_ai', name: 'Vertex AI (Gemini)', icon: '🤖' },
+        { id: 'openai', name: 'OpenAI (GPT-4)', icon: '🧠' },
+        { id: 'anthropic', name: 'Anthropic (Claude)', icon: '🎭' },
+        { id: 'deepseek', name: 'DeepSeek', icon: '🔮' },
+        { id: 'openrouter', name: 'OpenRouter', icon: '🌐' }
+    ];
+
+    async function refreshStatus() {
+        const container = document.getElementById('system-status');
+        showLoading(container);
+
+        try {
+            const status = await apiCall('/api/status');
+
+            let html = '<div class="grid grid-2">';
+
+            // LLM Status with dropdown
+            const currentProvider = status.llm_provider || 'vertex_ai';
+            const providerInfo = LLM_PROVIDERS.find(p => p.id === currentProvider) || LLM_PROVIDERS[0];
+
+            html += `
+                <div class="alert alert-info" style="position: relative;">
+                    <i class="fas fa-robot"></i>
+                    <div style="flex: 1;">
+                        <strong>LLM 提供商</strong><br>
+                        <div class="llm-selector" style="margin-top: 0.5rem;">
+                            <select id="llm-provider-select" class="form-input" style="padding: 0.5rem; font-size: 0.875rem; background: var(--dark-lighter);" onchange="changeLLMProvider(this.value)">
+                                ${LLM_PROVIDERS.map(p => `
+                                    <option value="${p.id}" ${p.id === currentProvider ? 'selected' : ''}>
+                                        ${p.icon} ${p.name}
+                                    </option>
+                                `).join('')}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // Running tasks
+            html += `
+                <div class="alert ${status.running_tasks > 0 ? 'alert-success' : 'alert-info'}">
+                    <i class="fas fa-play-circle"></i>
+                    <div>
+                        <strong>运行中任务</strong><br>
+                        <span class="text-muted">${status.running_tasks || 0} 个任务</span>
+                    </div>
+                </div>
+            `;
+
+            html += '</div>';
+
+            // Platform login status with login buttons
+            if (status.platforms) {
+                html += '<h4 class="mt-2 mb-1"><i class="fas fa-plug"></i> 平台登录状态</h4>';
+                html += '<div class="grid grid-3" style="gap: 1rem;">';
+
+                const platformNames = {
+                    'boss': 'Boss直聘',
+                    'liepin': '猎聘',
+                    'zhaopin': '智联招聘'
+                };
+
+                for (const [platform, info] of Object.entries(status.platforms)) {
+                    const loggedIn = info.logged_in;
+                    html += `
+                        <div class="platform-card" style="background: var(--dark-light); padding: 1rem; border-radius: 0.75rem; border: 1px solid var(--border);">
+                            <div class="flex items-center gap-2 mb-2">
+                                ${getPlatformBadge(platform)}
+                                <strong>${platformNames[platform] || platform}</strong>
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <span class="badge ${loggedIn ? 'badge-success' : 'badge-danger'}">
+                                    <i class="fas ${loggedIn ? 'fa-check-circle' : 'fa-times-circle'}"></i>
+                                    ${loggedIn ? '已登录' : '未登录'}
+                                </span>
+                                <div class="flex gap-1">
+                                    <button class="btn btn-sm btn-secondary" onclick="openBrowser('${platform}')" title="打开浏览器检查状态">
+                                        <i class="fas fa-external-link-alt"></i>
+                                    </button>
+                                    ${loggedIn
+                            ? `<button class="btn btn-sm btn-secondary" onclick="logoutPlatform('${platform}')" title="退出登录">
+                                            <i class="fas fa-sign-out-alt"></i>
+                                           </button>`
+                            : `<button class="btn btn-sm btn-primary" onclick="loginPlatform('${platform}')" title="登录">
+                                            <i class="fas fa-sign-in-alt"></i> 登录
+                                           </button>`
+                        }
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                html += '</div>';
+            }
+
+            container.innerHTML = html;
+
+        } catch (error) {
+            container.innerHTML = `
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle"></i>
+                    无法获取系统状态
+                </div>
+            `;
+        }
+    }
+
+    // 登录平台
+    async function loginPlatform(platform) {
+        try {
+            const result = await apiCall(`/api/platforms/${platform}/login`, { method: 'POST' });
+            alert(result.message || '已弹出登录窗口，请在浏览器中完成登录');
+            // 延迟刷新状态
+            setTimeout(refreshStatus, 5000);
+        } catch (error) {
+            alert('启动登录失败: ' + error.message);
+        }
+    }
+
+    // 退出平台登录
+    async function logoutPlatform(platform) {
+        if (!confirm(`确定要退出 ${platform} 登录状态吗？`)) return;
+
+        try {
+            await apiCall(`/api/platforms/${platform}/logout`, { method: 'DELETE' });
+            refreshStatus();
+        } catch (error) {
+            alert('退出失败: ' + error.message);
+        }
+    }
+
+    // 打开浏览器
+    async function openBrowser(platform) {
+        try {
+            const result = await apiCall(`/api/platforms/${platform}/open`, { method: 'POST' });
+            // alert(result.message); // 不弹窗打扰用户，因为浏览器会弹出
+        } catch (error) {
+            alert('打开浏览器失败: ' + error.message);
+        }
+    }
+
+    // 切换 LLM 提供商
+    async function changeLLMProvider(provider) {
+        try {
+            // 更新 .env 文件（需要后端API支持）
+            const result = await apiCall('/api/config/llm', {
+                method: 'POST',
+                body: JSON.stringify({ provider: provider })
+            });
+            alert(`LLM 提供商已切换为: ${provider}\n需要重启服务生效`);
+        } catch (error) {
+            // 如果API不存在，显示提示
+            alert(`切换 LLM 需要手动修改 .env 文件:\nLLM_PROVIDER=${provider}\n然后重启服务`);
+        }
+    }
+
+    // Load on page ready
+    loadStats();
+    refreshStatus();
+</script>
+{% endblock %}

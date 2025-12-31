@@ -1,0 +1,636 @@
+{% extends "base.html" %}
+
+{% block title %}简历管理 - Job Search Agent{% endblock %}
+
+{% block content %}
+<div class="flex justify-between items-center mb-3">
+    <div>
+        <h1 style="font-size: 1.75rem; font-weight: 700;">
+            <i class="fas fa-file-alt text-primary"></i> 简历管理
+        </h1>
+        <p class="text-muted mt-1">上传和管理您的简历</p>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <!-- Upload Section -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">
+                <i class="fas fa-upload"></i> 上传简历
+            </h2>
+        </div>
+
+        <form id="upload-form">
+            <div class="form-group">
+                <label class="form-label">选择文件 (PDF/Word/TXT)</label>
+                <input type="file" id="resume-file" class="form-input" accept=".pdf,.doc,.docx,.txt,.md">
+            </div>
+            <button type="submit" class="btn btn-primary">
+                <i class="fas fa-cloud-upload-alt"></i> 上传并分析
+            </button>
+        </form>
+
+        <hr style="border-color: var(--border); margin: 1.5rem 0;">
+
+        <div class="card-header" style="border: none; padding-bottom: 0;">
+            <h3 class="card-title" style="font-size: 1rem;">
+                <i class="fas fa-keyboard"></i> 或输入简历文本
+            </h3>
+        </div>
+
+        <form id="text-form">
+            <div class="form-group">
+                <textarea id="resume-text" class="form-textarea" rows="8"
+                    placeholder="请输入您的简历内容...&#10;&#10;包括：个人信息、教育背景、工作经历、技能等"></textarea>
+            </div>
+            <button type="submit" class="btn btn-secondary">
+                <i class="fas fa-magic"></i> 分析简历
+            </button>
+        </form>
+    </div>
+
+    <!-- Analysis Result -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">
+                <i class="fas fa-user-check"></i> 分析结果
+            </h2>
+        </div>
+
+        <div id="analysis-result">
+            <div class="empty-state">
+                <i class="fas fa-file-import"></i>
+                <p>上传简历后查看分析结果</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Resume List -->
+<div class="card mt-3">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fas fa-list"></i> 已保存的简历
+        </h2>
+        <button class="btn btn-sm btn-secondary" onclick="loadResumes()">
+            <i class="fas fa-sync-alt"></i> 刷新
+        </button>
+    </div>
+
+    <!-- 筛选栏 -->
+    <div class="flex gap-1 mb-2"
+        style="padding: 0.5rem 1rem; background: var(--bg-secondary); border-radius: 6px; flex-wrap: wrap;">
+        <input type="text" id="filter-name" class="form-input" placeholder="按姓名筛选" style="max-width: 150px;"
+            oninput="filterResumes()">
+        <input type="text" id="filter-position" class="form-input" placeholder="按期望职位筛选" style="max-width: 180px;"
+            oninput="filterResumes()">
+        <select id="filter-education" class="form-select" style="max-width: 120px;" onchange="filterResumes()">
+            <option value="">全部学历</option>
+            <option value="博士">博士</option>
+            <option value="硕士">硕士</option>
+            <option value="本科">本科</option>
+            <option value="大专">大专</option>
+        </select>
+        <button class="btn btn-sm btn-secondary" onclick="clearFilters()">
+            <i class="fas fa-times"></i> 清除筛选
+        </button>
+    </div>
+
+    <div id="resume-list">
+        <div class="loading">
+            <div class="spinner"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Preview Resume Modal -->
+<div class="modal" id="preview-modal" style="display: none;">
+    <div class="modal-content" style="max-width: 700px; max-height: 80vh; overflow-y: auto;">
+        <div class="modal-header">
+            <h3><i class="fas fa-eye"></i> 简历预览</h3>
+            <button class="modal-close" onclick="hidePreviewModal()">&times;</button>
+        </div>
+        <div id="preview-content">
+            <div class="loading">
+                <div class="spinner"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Resume Modal -->
+<div class="modal" id="edit-modal" style="display: none;">
+    <div class="modal-content" style="max-width: 600px;">
+        <div class="modal-header">
+            <h3><i class="fas fa-edit"></i> 编辑简历信息</h3>
+            <button class="modal-close" onclick="hideEditModal()">&times;</button>
+        </div>
+        <form id="edit-form">
+            <input type="hidden" id="edit-resume-id">
+
+            <div class="grid grid-2" style="gap: 1rem;">
+                <div class="form-group">
+                    <label class="form-label">姓名</label>
+                    <input type="text" id="edit-name" class="form-input">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">工作年限</label>
+                    <input type="number" id="edit-years" class="form-input" step="0.5">
+                </div>
+            </div>
+
+            <div class="grid grid-2" style="gap: 1rem;">
+                <div class="form-group">
+                    <label class="form-label">最高学历</label>
+                    <select id="edit-education" class="form-select">
+                        <option value="">未知</option>
+                        <option value="博士">博士</option>
+                        <option value="硕士">硕士</option>
+                        <option value="本科">本科</option>
+                        <option value="大专">大专</option>
+                        <option value="高中">高中</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">期望薪资</label>
+                    <input type="text" id="edit-salary" class="form-input" placeholder="如: 30k-50k">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">期望职位</label>
+                <input type="text" id="edit-position" class="form-input" placeholder="如: 运营总监">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">期望地点</label>
+                <input type="text" id="edit-location" class="form-input" placeholder="如: 北京、上海">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">技能 (逗号分隔)</label>
+                <input type="text" id="edit-skills" class="form-input" placeholder="数据分析, 团队管理, Python">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">个人总结</label>
+                <textarea id="edit-summary" class="form-textarea" rows="3"></textarea>
+            </div>
+
+            <div class="flex gap-1" style="justify-content: flex-end;">
+                <button type="button" class="btn btn-secondary" onclick="hideEditModal()">取消</button>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> 保存</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Upload form
+    document.getElementById('upload-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const fileInput = document.getElementById('resume-file');
+        if (!fileInput.files[0]) {
+            alert('请选择文件');
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('file', fileInput.files[0]);
+
+        const resultDiv = document.getElementById('analysis-result');
+        showLoading(resultDiv);
+
+        try {
+            const response = await fetch('/api/resume/upload', {
+                method: 'POST',
+                body: formData
+            });
+
+            const data = await response.json();
+            displayResult(data);
+            loadResumes();
+
+        } catch (error) {
+            resultDiv.innerHTML = `
+                <div class="alert alert-info">
+                    <i class="fas fa-exclamation-circle"></i>
+                    上传失败: ${error.message}
+                </div>
+            `;
+        }
+    });
+
+    // Text form
+    document.getElementById('text-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const text = document.getElementById('resume-text').value.trim();
+        if (!text) {
+            alert('请输入简历内容');
+            return;
+        }
+
+        const resultDiv = document.getElementById('analysis-result');
+        showLoading(resultDiv);
+
+        try {
+            const data = await apiCall('/api/resume/text', {
+                method: 'POST',
+                body: JSON.stringify({ text })
+            });
+
+            displayResult(data);
+            loadResumes();
+
+        } catch (error) {
+            resultDiv.innerHTML = `
+                <div class="alert alert-info">
+                    <i class="fas fa-exclamation-circle"></i>
+                    分析失败: ${error.message}
+                </div>
+            `;
+        }
+    });
+
+    function displayResult(data) {
+        const resultDiv = document.getElementById('analysis-result');
+        const profile = data.profile || {};
+
+        let html = `
+            <div class="alert alert-success mb-2">
+                <i class="fas fa-check-circle"></i>
+                简历分析完成！ID: ${data.resume_id}
+            </div>
+        `;
+
+        html += `
+            <div class="mb-2">
+                <strong>姓名:</strong> ${profile.name || '-'}<br>
+                <strong>工作年限:</strong> ${profile.years_of_experience || '-'} 年<br>
+                <strong>最高学历:</strong> ${profile.highest_education || '-'}<br>
+                <strong>期望职位:</strong> ${profile.expected_position || '-'}<br>
+                <strong>期望薪资:</strong> ${profile.expected_salary || '-'}
+            </div>
+        `;
+
+        if (profile.skills) {
+            const allSkills = [
+                ...(profile.skills.programming_languages || []),
+                ...(profile.skills.frameworks || []),
+                ...(profile.skills.tools || [])
+            ].slice(0, 10);
+
+            if (allSkills.length > 0) {
+                html += '<div class="mb-2"><strong>技能:</strong><br>';
+                html += allSkills.map(s => `<span class="badge badge-primary">${s}</span>`).join(' ');
+                html += '</div>';
+            }
+        }
+
+        if (profile.summary) {
+            html += `
+                <div class="mb-2">
+                    <strong>个人总结:</strong><br>
+                    <span class="text-muted">${profile.summary}</span>
+                </div>
+            `;
+        }
+
+        html += `
+            <div class="mt-2 flex gap-1">
+                <button class="btn btn-secondary" onclick="generateTask('${data.resume_id}')">
+                    <i class="fas fa-robot"></i> AI 智能创建采集任务
+                </button>
+                <a href="/matches?resume_id=${data.resume_id}" class="btn btn-primary">
+                    <i class="fas fa-magic"></i> 开始匹配岗位
+                </a>
+            </div>
+        `;
+
+        resultDiv.innerHTML = html;
+    }
+
+    // 全局存储已加载的简历数据
+    let allResumes = [];
+
+    async function loadResumes() {
+        const container = document.getElementById('resume-list');
+        showLoading(container);
+
+        try {
+            allResumes = await apiCall('/api/resume');
+            renderResumes(allResumes);
+        } catch (error) {
+            showEmpty(container, '加载失败');
+        }
+    }
+
+    function renderResumes(resumes) {
+        const container = document.getElementById('resume-list');
+
+        if (resumes.length === 0) {
+            showEmpty(container, '没有匹配的简历');
+            return;
+        }
+
+        let html = '<table class="table"><thead><tr>';
+        html += '<th>ID</th><th>文件名</th><th>姓名</th><th>学历</th><th>期望职位</th><th>创建时间</th><th>操作</th>';
+        html += '</tr></thead><tbody>';
+
+        for (const resume of resumes) {
+            const profile = resume.profile || {};
+            html += `<tr data-id="${resume.id}" data-name="${profile.name || ''}" data-position="${profile.expected_position || ''}" data-education="${profile.highest_education || ''}">
+                <td><code>${resume.id?.substring(0, 8)}...</code></td>
+                <td>${resume.filename || '-'}</td>
+                <td>${profile.name || '-'}</td>
+                <td>${profile.highest_education || '-'}</td>
+                <td><span class="text-muted">${profile.expected_position || '-'}</span></td>
+                <td>${formatDate(resume.created_at)}</td>
+                <td style="white-space: nowrap;">
+                    <button class="btn btn-sm btn-secondary" onclick="previewResume('${resume.id}')" title="预览">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                    <button class="btn btn-sm btn-secondary" onclick="editResume('${resume.id}')" title="编辑">
+                        <i class="fas fa-edit"></i>
+                    </button>
+                    <button class="btn btn-sm btn-secondary" onclick="generateTask('${resume.id}')" title="AI创建任务">
+                        <i class="fas fa-robot"></i>
+                    </button>
+                    <a href="/matches?resume_id=${resume.id}" class="btn btn-sm btn-primary" title="匹配岗位">
+                        <i class="fas fa-magic"></i>
+                    </a>
+                    <button class="btn btn-sm btn-danger" onclick="deleteResume('${resume.id}')" title="删除">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </td>
+            </tr>`;
+        }
+
+        html += '</tbody></table>';
+        container.innerHTML = html;
+    }
+
+    // 筛选简历
+    function filterResumes() {
+        const nameFilter = document.getElementById('filter-name').value.toLowerCase();
+        const positionFilter = document.getElementById('filter-position').value.toLowerCase();
+        const educationFilter = document.getElementById('filter-education').value;
+
+        const filtered = allResumes.filter(resume => {
+            const profile = resume.profile || {};
+            const name = (profile.name || '').toLowerCase();
+            const position = (profile.expected_position || '').toLowerCase();
+            const education = profile.highest_education || '';
+
+            if (nameFilter && !name.includes(nameFilter)) return false;
+            if (positionFilter && !position.includes(positionFilter)) return false;
+            if (educationFilter && education !== educationFilter) return false;
+
+            return true;
+        });
+
+        renderResumes(filtered);
+    }
+
+    // 清除筛选
+    function clearFilters() {
+        document.getElementById('filter-name').value = '';
+        document.getElementById('filter-position').value = '';
+        document.getElementById('filter-education').value = '';
+        renderResumes(allResumes);
+    }
+
+    // 预览简历
+    async function previewResume(resumeId) {
+        document.getElementById('preview-modal').style.display = 'flex';
+        const contentDiv = document.getElementById('preview-content');
+        contentDiv.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+
+        try {
+            const resume = await apiCall(`/api/resume/${resumeId}`);
+            const profile = resume.profile || {};
+
+            let html = `
+                <div class="mb-2">
+                    <div class="flex justify-between items-center mb-1">
+                        <h4 style="margin:0;">${profile.name || '未知'}</h4>
+                        <span class="badge">${resume.filename || ''}</span>
+                    </div>
+                    <p class="text-muted" style="margin:0;">ID: ${resume.id}</p>
+                </div>
+                <hr>
+                <div class="grid grid-2" style="gap: 1rem; margin-bottom: 1rem;">
+                    <div><strong>工作年限:</strong> ${profile.years_of_experience || '-'} 年</div>
+                    <div><strong>最高学历:</strong> ${profile.highest_education || '-'}</div>
+                    <div><strong>期望职位:</strong> ${profile.expected_position || '-'}</div>
+                    <div><strong>期望薪资:</strong> ${profile.expected_salary || '-'}</div>
+                    <div><strong>期望地点:</strong> ${profile.expected_location || '-'}</div>
+                    <div><strong>创建时间:</strong> ${formatDate(resume.created_at)}</div>
+                </div>
+            `;
+
+            // 技能
+            if (profile.skills) {
+                const allSkills = [
+                    ...(profile.skills.programming_languages || []),
+                    ...(profile.skills.frameworks || []),
+                    ...(profile.skills.tools || []),
+                    ...(profile.skills.soft_skills || [])
+                ];
+                if (allSkills.length > 0) {
+                    html += '<div class="mb-2"><strong>技能:</strong><br>';
+                    html += allSkills.map(s => `<span class="badge badge-primary">${s}</span>`).join(' ');
+                    html += '</div>';
+                }
+            }
+
+            // 个人总结
+            if (profile.summary) {
+                html += `<div class="mb-2"><strong>个人总结:</strong><br><span class="text-muted">${profile.summary}</span></div>`;
+            }
+
+            // 工作经历
+            if (profile.experience && profile.experience.length > 0) {
+                html += '<div class="mb-2"><strong>工作经历:</strong></div>';
+                for (const exp of profile.experience) {
+                    if (typeof exp === 'object') {
+                        html += `<div class="card" style="padding: 0.5rem; margin-bottom: 0.5rem; background: var(--bg-secondary);">
+                            <strong>${exp.company || ''}</strong> - ${exp.title || exp.position || ''}<br>
+                            <span class="text-muted">${exp.duration || ''}</span>
+                        </div>`;
+                    }
+                }
+            }
+
+            // 操作按钮
+            html += `
+                <hr>
+                <div class="flex gap-1" style="justify-content: flex-end;">
+                    <button class="btn btn-secondary" onclick="editResume('${resumeId}'); hidePreviewModal();">
+                        <i class="fas fa-edit"></i> 编辑
+                    </button>
+                    <button class="btn btn-secondary" onclick="generateTask('${resumeId}')">
+                        <i class="fas fa-robot"></i> AI创建任务
+                    </button>
+                    <a href="/matches?resume_id=${resumeId}" class="btn btn-primary">
+                        <i class="fas fa-magic"></i> 匹配岗位
+                    </a>
+                </div>
+            `;
+
+            contentDiv.innerHTML = html;
+        } catch (error) {
+            contentDiv.innerHTML = `<div class="alert alert-info">加载失败: ${error.message}</div>`;
+        }
+    }
+
+    function hidePreviewModal() {
+        document.getElementById('preview-modal').style.display = 'none';
+    }
+
+
+    // 编辑简历
+    async function editResume(resumeId) {
+        try {
+            const resume = await apiCall(`/api/resume/${resumeId}`);
+            const profile = resume.profile || {};
+
+            document.getElementById('edit-resume-id').value = resumeId;
+            document.getElementById('edit-name').value = profile.name || '';
+            document.getElementById('edit-years').value = profile.years_of_experience || '';
+            document.getElementById('edit-education').value = profile.highest_education || '';
+            document.getElementById('edit-salary').value = profile.expected_salary || '';
+            document.getElementById('edit-position').value = profile.expected_position || '';
+            document.getElementById('edit-location').value = profile.expected_location || '';
+            document.getElementById('edit-summary').value = profile.summary || '';
+
+            // 合并所有技能到一个字段
+            const skills = profile.skills || {};
+            const allSkills = [
+                ...(skills.programming_languages || []),
+                ...(skills.frameworks || []),
+                ...(skills.tools || []),
+                ...(skills.soft_skills || [])
+            ];
+            document.getElementById('edit-skills').value = allSkills.join(', ');
+
+            document.getElementById('edit-modal').style.display = 'flex';
+        } catch (error) {
+            alert('加载简历失败: ' + error.message);
+        }
+    }
+
+    function hideEditModal() {
+        document.getElementById('edit-modal').style.display = 'none';
+    }
+
+    // 保存编辑
+    document.getElementById('edit-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const resumeId = document.getElementById('edit-resume-id').value;
+        const skills = document.getElementById('edit-skills').value.split(',').map(s => s.trim()).filter(s => s);
+
+        const profile = {
+            name: document.getElementById('edit-name').value || null,
+            years_of_experience: parseFloat(document.getElementById('edit-years').value) || null,
+            highest_education: document.getElementById('edit-education').value || null,
+            expected_salary: document.getElementById('edit-salary').value || null,
+            expected_position: document.getElementById('edit-position').value || null,
+            expected_location: document.getElementById('edit-location').value || null,
+            summary: document.getElementById('edit-summary').value || null,
+            skills: {
+                soft_skills: skills
+            }
+        };
+
+        try {
+            await apiCall(`/api/resume/${resumeId}`, {
+                method: 'PUT',
+                body: JSON.stringify({ profile })
+            });
+
+            hideEditModal();
+            loadResumes();
+            alert('简历已更新');
+        } catch (error) {
+            alert('更新失败: ' + error.message);
+        }
+    });
+
+    // 删除简历
+    async function deleteResume(resumeId) {
+        if (!confirm('确定要删除这份简历吗？此操作不可恢复。')) {
+            return;
+        }
+
+        try {
+            await apiCall(`/api/resume/${resumeId}`, {
+                method: 'DELETE'
+            });
+
+            loadResumes();
+            alert('简历已删除');
+        } catch (error) {
+            alert('删除失败: ' + error.message);
+        }
+    }
+
+    async function generateTask(resumeId) {
+        if (!confirm('AI 将根据您的简历信息，自动生成最优的岗位采集任务配置。\n\n包括：\n• 搜索关键词策略\n• 目标城市选择\n• 平台推荐\n\n是否继续？')) {
+            return;
+        }
+
+        // 显示加载状态
+        const btn = event.target.closest('button');
+        const originalHtml = btn.innerHTML;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> AI 分析中...';
+        btn.disabled = true;
+
+        try {
+            const data = await apiCall(`/api/resume/${resumeId}/create-task`, {
+                method: 'POST'
+            });
+
+            // 显示结果
+            let message = `✅ 采集任务创建成功！\n\n`;
+            message += `任务名称: ${data.task.task_name}\n`;
+            message += `搜索关键词: ${data.task.keywords.join(', ')}\n`;
+            message += `目标地点: ${data.task.locations?.join(', ') || '全部地区'}\n`;
+            message += `采集平台: ${data.task.platforms.join(', ')}\n\n`;
+
+            if (data.reasoning) {
+                message += `📋 AI 分析说明:\n`;
+                if (data.reasoning.keywords_explanation) {
+                    message += `• 关键词: ${data.reasoning.keywords_explanation}\n`;
+                }
+                if (data.reasoning.locations_explanation) {
+                    message += `• 地点: ${data.reasoning.locations_explanation}\n`;
+                }
+                if (data.reasoning.platforms_explanation) {
+                    message += `• 平台: ${data.reasoning.platforms_explanation}\n`;
+                }
+            }
+
+            message += `\n是否前往任务页面查看？`;
+
+            if (confirm(message)) {
+                window.location.href = '/tasks';
+            }
+
+        } catch (error) {
+            alert('创建失败: ' + error.message);
+        } finally {
+            btn.innerHTML = originalHtml;
+            btn.disabled = false;
+        }
+    }
+
+    loadResumes();
+</script>
+{% endblock %}

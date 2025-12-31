@@ -1,0 +1,371 @@
+```
+{% extends "base.html" %}
+
+{% block title %}仪表盘 - Job Search Agent{% endblock %}
+{% block page_title %}仪表盘{% endblock %}
+
+{% block content %}
+<!-- Stats Cards -->
+<div class="grid grid-4 mb-4" id="stats-cards">
+    <div class="card stat-card">
+        <div class="stat-icon" style="color: #6366f1; background: rgba(99, 102, 241, 0.15);">
+            <i class="fas fa-file-alt"></i>
+        </div>
+        <div class="stat-value" id="stat-resumes">-</div>
+        <div class="stat-label">简历数量</div>
+    </div>
+
+    <div class="card stat-card">
+        <div class="stat-icon" style="color: #10b981; background: rgba(16, 185, 129, 0.15);">
+            <i class="fas fa-briefcase"></i>
+        </div>
+        <div class="stat-value" id="stat-jobs">-</div>
+        <div class="stat-label">岗位总数</div>
+    </div>
+
+    <div class="card stat-card">
+        <div class="stat-icon" style="color: #f59e0b; background: rgba(245, 158, 11, 0.15);">
+            <i class="fas fa-star"></i>
+        </div>
+        <div class="stat-value" id="stat-matches">-</div>
+        <div class="stat-label">匹配结果</div>
+    </div>
+
+    <div class="card stat-card">
+        <div class="stat-icon" style="color: #ec4899; background: rgba(236, 72, 153, 0.15);">
+            <i class="fas fa-tasks"></i>
+        </div>
+        <div class="stat-value" id="stat-tasks">-</div>
+        <div class="stat-label">采集任务</div>
+    </div>
+</div>
+
+<!-- Main Content Grid -->
+<div class="grid grid-2 mb-4">
+    <!-- Match Distribution -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">
+                <i class="fas fa-chart-pie"></i> 匹配分布
+            </h2>
+        </div>
+        <div id="match-distribution" style="padding: 1.5rem;">
+            <div class="loading">
+                <div class="spinner"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Platform Distribution -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">
+                <i class="fas fa-chart-bar"></i> 平台分布
+            </h2>
+        </div>
+        <div id="platform-distribution" style="padding: 1.5rem;">
+            <div class="loading">
+                <div class="spinner"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-2 mb-4">
+    <!-- Quick Actions -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">
+                <i class="fas fa-bolt"></i> 快捷操作
+            </h2>
+        </div>
+        <div style="padding: 1.5rem; display: flex; gap: 1rem; flex-wrap: wrap;">
+            <a href="/resume" class="btn btn-primary">
+                <i class="fas fa-upload"></i> 上传简历
+            </a>
+            <a href="/tasks" class="btn btn-secondary">
+                <i class="fas fa-plus"></i> 创建任务
+            </a>
+            <a href="/matches" class="btn btn-success">
+                <i class="fas fa-magic"></i> 智能匹配
+            </a>
+            <a href="/jobs" class="btn btn-light-blue" style="background: rgba(14, 165, 233, 0.15); color: #0ea5e9;">
+                <i class="fas fa-search"></i> 浏览岗位
+            </a>
+        </div>
+    </div>
+
+    <!-- Recent Activity -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">
+                <i class="fas fa-history"></i> 最近活动
+            </h2>
+        </div>
+        <div id="recent-activity" style="padding: 1.5rem; min-height: 200px;">
+            <div class="loading">
+                <div class="spinner"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    async function loadDashboard() {
+        try {
+            const stats = await apiCall('/api/status/stats');
+
+            // Update stat cards
+            document.getElementById('stat-resumes').textContent = stats.resumes?.total || 0;
+            document.getElementById('stat-jobs').textContent = stats.jobs?.total || 0;
+            document.getElementById('stat-matches').textContent = stats.matches?.total || 0;
+            document.getElementById('stat-tasks').textContent = stats.tasks?.total || 0;
+
+            // Distributions
+            renderMatchDistribution(stats.matches?.by_level || {});
+            renderPlatformDistribution(stats.jobs?.by_platform || {});
+
+            // Recent Activity
+            loadRecentActivity();
+
+        } catch (error) {
+            console.error('Failed to load dashboard:', error);
+        }
+    }
+
+    function renderMatchDistribution(data) {
+        const container = document.getElementById('match-distribution');
+        const levels = {
+            '高度匹配': { color: '#10b981', icon: '🟢', bg: 'rgba(16, 185, 129, 0.2)' },
+            '中度匹配': { color: '#f59e0b', icon: '🟡', bg: 'rgba(245, 158, 11, 0.2)' },
+            '低度匹配': { color: '#ef4444', icon: '🔴', bg: 'rgba(239, 68, 68, 0.2)' },
+        };
+
+        let total = Object.values(data).reduce((a, b) => a + b, 0) || 1;
+
+        if (Object.values(data).reduce((a, b) => a + b, 0) === 0) {
+            container.innerHTML = '<div class="text-muted text-center py-4">暂无匹配数据</div>';
+            return;
+        }
+
+        let html = '<div class="progress-bars">';
+        for (const [level, info] of Object.entries(levels)) {
+            const count = data[level] || 0;
+            const percent = (count / total * 100).toFixed(1);
+            html += `
+                <div class="progress-item">
+                    <div class="progress-label">
+                        <span class="flex items-center gap-2">
+                             <span style="width: 8px; height: 8px; border-radius: 50%; background: ${info.color}"></span>
+                             ${level}
+                        </span>
+                        <span>${count} (${percent}%)</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: ${percent}%; background: ${info.color};"></div>
+                    </div>
+                </div>
+            `;
+        }
+        html += '</div>';
+        container.innerHTML = html;
+    }
+
+    function renderPlatformDistribution(data) {
+        const container = document.getElementById('platform-distribution');
+        const platforms = {
+            'boss': { name: 'Boss直聘', color: '#00bebd' },
+            'liepin': { name: '猎聘', color: '#e60012' },
+            'zhaopin': { name: '智联招聘', color: '#00b38a' },
+        };
+
+        let total = Object.values(data).reduce((a, b) => a + b, 0) || 1;
+
+        if (Object.values(data).reduce((a, b) => a + b, 0) === 0) {
+            container.innerHTML = '<div class="text-muted text-center py-4">暂无岗位数据</div>';
+            return;
+        }
+
+        let html = '<div class="progress-bars">';
+        for (const [platform, info] of Object.entries(platforms)) {
+            const count = data[platform] || 0;
+            const percent = (count / total * 100).toFixed(1);
+            html += `
+                <div class="progress-item">
+                    <div class="progress-label">
+                        <span class="flex items-center gap-2">
+                             <img src="https://www.google.com/s2/favicons?domain=${platform === 'boss' ? 'zhipin.com' : (platform === 'liepin' ? 'liepin.com' : 'zhaopin.com')}" width="16" height="16" style="border-radius: 2px;">
+                             ${info.name}
+                        </span>
+                        <span>${count} (${percent}%)</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: ${percent}%; background: ${info.color};"></div>
+                    </div>
+                </div>
+            `;
+        }
+        html += '</div>';
+        container.innerHTML = html;
+    }
+
+    async function loadRecentActivity() {
+        const container = document.getElementById('recent-activity');
+        try {
+            const matches = await apiCall('/api/matches');
+            if (matches.length === 0) {
+                container.innerHTML = '<p class="text-muted text-center">暂无活动记录</p>';
+                return;
+            }
+
+            let html = '<div class="activity-list">';
+            for (const match of matches.slice(0, 5)) {
+                html += `
+                    <div class="activity-item">
+                        <div class="activity-icon">
+                            <i class="fas fa-check"></i>
+                        </div>
+                        <div class="activity-content">
+                            <div class="flex justify-between">
+                                <strong>完成岗位匹配</strong>
+                                <span class="text-muted text-sm">${formatDate(match.matched_at)}</span>
+                            </div>
+                            <span class="text-muted text-sm">匹配了 ${match.total_jobs || 0} 个岗位</span>
+                        </div>
+                    </div>
+                `;
+            }
+            html += '</div>';
+            container.innerHTML = html;
+        } catch (error) {
+            console.error(error);
+            container.innerHTML = '<p class="text-muted text-center">加载失败</p>';
+        }
+    }
+
+    // Helper to format date consistent with backend
+    function formatDate(dateStr) {
+        if (!dateStr) return '-';
+        const date = new Date(dateStr);
+        return date.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+    }
+
+    loadDashboard();
+</script>
+
+<style>
+    .stat-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 2rem;
+        transition: transform 0.2s;
+    }
+
+    .stat-card:hover {
+        transform: translateY(-4px);
+    }
+
+    .stat-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5rem;
+        margin-bottom: 1rem;
+    }
+
+    .stat-value {
+        font-size: 2.25rem;
+        font-weight: 700;
+        color: var(--text-main);
+        line-height: 1.2;
+    }
+
+    .stat-label {
+        font-size: 0.875rem;
+        color: var(--text-secondary);
+        font-weight: 500;
+    }
+
+    .progress-bars {
+        display: flex;
+        flex-direction: column;
+        gap: 1.25rem;
+    }
+
+    .progress-item {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+
+    .progress-label {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: var(--text-main);
+    }
+
+    .progress-bar {
+        height: 8px;
+        background: var(--bg-input);
+        border-radius: 4px;
+        overflow: hidden;
+    }
+
+    .progress-fill {
+        height: 100%;
+        border-radius: 4px;
+        transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .activity-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+
+    .activity-item {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        padding: 0.75rem;
+        background: var(--bg-input);
+        border-radius: 0.75rem;
+        border: 1px solid transparent;
+        transition: all 0.2s;
+    }
+
+    .activity-item:hover {
+        background: var(--bg-hover);
+        border-color: var(--border);
+    }
+
+    .activity-icon {
+        width: 36px;
+        height: 36px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(16, 185, 129, 0.15);
+        color: var(--secondary);
+        border-radius: 50%;
+        font-size: 0.9rem;
+    }
+
+    .activity-content {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+    }
+</style>
+{% endblock %}
+```

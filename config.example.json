@@ -1,0 +1,24 @@
+[
+  {
+    "task_name": "示例任务_后端开发",
+    "keywords": [
+      "Python工程师",
+      "后端开发"
+    ],
+    "location": "上海",
+    "platforms": [
+      "boss",
+      "liepin"
+    ],
+    "max_pages": 3,
+    "description": "寻找3-5年经验的Python后端开发岗位",
+    "enable_filter": true,
+    "filter_threshold": 0.6,
+    "fetch_details": true,
+    "enabled": false,
+    "is_running": false,
+    "created_at": "2025-01-01T00:00:00.000000",
+    "source_resume_id": null,
+    "locations": []
+  }
+]

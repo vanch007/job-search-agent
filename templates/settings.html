@@ -1,0 +1,321 @@
+{% extends "base.html" %}
+
+{% block title %}设置 - Job Search Agent{% endblock %}
+
+{% block content %}
+<div class="flex justify-between items-center mb-3">
+    <div>
+        <h1 style="font-size: 1.75rem; font-weight: 700;">
+            <i class="fas fa-cog text-primary"></i> 设置
+        </h1>
+        <p class="text-muted mt-1">配置您的偏好设置</p>
+    </div>
+</div>
+
+<!-- LLM Settings -->
+<div class="card mb-3">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fas fa-brain"></i> AI 模型配置
+        </h2>
+    </div>
+    <div style="padding: 1.5rem;">
+        <div class="form-group">
+            <label class="form-label">LLM 提供商</label>
+            <select id="llm-provider" class="form-select">
+                <option value="vertex_ai">Vertex AI (Gemini)</option>
+                <option value="openai">OpenAI</option>
+            </select>
+            <small class="text-muted">需要重启服务生效</small>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">模型选择</label>
+            <select id="llm-model" class="form-select">
+                <option value="gemini-2.0-flash-exp">Gemini 2.0 Flash (快速)</option>
+                <option value="gemini-1.5-pro">Gemini 1.5 Pro (高质量)</option>
+                <option value="gpt-4o">GPT-4o</option>
+                <option value="gpt-4o-mini">GPT-4o Mini</option>
+            </select>
+        </div>
+    </div>
+</div>
+
+<!-- Matching Settings -->
+<div class="card mb-3">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fas fa-balance-scale"></i> 匹配权重配置
+        </h2>
+    </div>
+    <div style="padding: 1.5rem;">
+        <p class="text-muted mb-2">调整各维度在匹配评分中的权重</p>
+
+        <div class="weight-sliders" id="weight-sliders">
+            <div class="weight-item">
+                <label>
+                    <span><i class="fas fa-code"></i> 技能匹配</span>
+                    <span id="weight-skills-value">40%</span>
+                </label>
+                <input type="range" id="weight-skills" min="0" max="100" value="40"
+                    oninput="updateWeightDisplay('skills')">
+            </div>
+
+            <div class="weight-item">
+                <label>
+                    <span><i class="fas fa-history"></i> 经验匹配</span>
+                    <span id="weight-experience-value">25%</span>
+                </label>
+                <input type="range" id="weight-experience" min="0" max="100" value="25"
+                    oninput="updateWeightDisplay('experience')">
+            </div>
+
+            <div class="weight-item">
+                <label>
+                    <span><i class="fas fa-graduation-cap"></i> 学历匹配</span>
+                    <span id="weight-education-value">15%</span>
+                </label>
+                <input type="range" id="weight-education" min="0" max="100" value="15"
+                    oninput="updateWeightDisplay('education')">
+            </div>
+
+            <div class="weight-item">
+                <label>
+                    <span><i class="fas fa-dollar-sign"></i> 薪资匹配</span>
+                    <span id="weight-salary-value">20%</span>
+                </label>
+                <input type="range" id="weight-salary" min="0" max="100" value="20"
+                    oninput="updateWeightDisplay('salary')">
+            </div>
+        </div>
+
+        <div class="alert alert-info mt-2">
+            <i class="fas fa-info-circle"></i>
+            权重设置将影响下次匹配的评分计算
+        </div>
+    </div>
+</div>
+
+<!-- Scraping Settings -->
+<div class="card mb-3">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fas fa-spider"></i> 采集配置
+        </h2>
+    </div>
+    <div style="padding: 1.5rem;">
+        <div class="form-group">
+            <label class="form-label">默认采集页数</label>
+            <input type="number" id="max-pages" class="form-input" value="3" min="1" max="10">
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">启用平台</label>
+            <div style="display: flex; gap: 1rem;">
+                <label class="checkbox-label">
+                    <input type="checkbox" id="platform-boss" checked>
+                    <span>Boss直聘</span>
+                </label>
+                <label class="checkbox-label">
+                    <input type="checkbox" id="platform-liepin" checked>
+                    <span>猎聘</span>
+                </label>
+                <label class="checkbox-label">
+                    <input type="checkbox" id="platform-zhaopin" checked>
+                    <span>智联招聘</span>
+                </label>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">默认工作地点</label>
+            <input type="text" id="default-location" class="form-input" placeholder="如：北京">
+        </div>
+    </div>
+</div>
+
+<!-- Filter Settings -->
+<div class="card mb-3">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fas fa-filter"></i> 筛选条件
+        </h2>
+    </div>
+    <div style="padding: 1.5rem;">
+        <div class="form-group">
+            <label class="form-label">最低匹配分数</label>
+            <input type="number" id="min-score" class="form-input" value="60" min="0" max="100">
+            <small class="text-muted">低于此分数的岗位将自动隐藏</small>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">期望薪资范围 (K)</label>
+            <div style="display: flex; gap: 1rem; align-items: center;">
+                <input type="number" id="salary-min" class="form-input" placeholder="最低" style="width: 100px;">
+                <span>-</span>
+                <input type="number" id="salary-max" class="form-input" placeholder="最高" style="width: 100px;">
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Save Button -->
+<div style="display: flex; gap: 1rem;">
+    <button class="btn btn-primary" onclick="saveSettings()">
+        <i class="fas fa-save"></i> 保存设置
+    </button>
+    <button class="btn btn-secondary" onclick="resetSettings()">
+        <i class="fas fa-undo"></i> 恢复默认
+    </button>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const SETTINGS_KEY = 'job_search_settings';
+
+    function loadSettings() {
+        const saved = localStorage.getItem(SETTINGS_KEY);
+        if (saved) {
+            try {
+                const settings = JSON.parse(saved);
+
+                // LLM
+                if (settings.llmProvider) {
+                    document.getElementById('llm-provider').value = settings.llmProvider;
+                }
+                if (settings.llmModel) {
+                    document.getElementById('llm-model').value = settings.llmModel;
+                }
+
+                // Weights
+                if (settings.weights) {
+                    for (const [key, value] of Object.entries(settings.weights)) {
+                        const input = document.getElementById(`weight-${key}`);
+                        if (input) {
+                            input.value = value;
+                            updateWeightDisplay(key);
+                        }
+                    }
+                }
+
+                // Scraping
+                if (settings.maxPages) {
+                    document.getElementById('max-pages').value = settings.maxPages;
+                }
+                if (settings.defaultLocation) {
+                    document.getElementById('default-location').value = settings.defaultLocation;
+                }
+
+                // Platforms
+                if (settings.platforms) {
+                    document.getElementById('platform-boss').checked = settings.platforms.includes('boss');
+                    document.getElementById('platform-liepin').checked = settings.platforms.includes('liepin');
+                    document.getElementById('platform-zhaopin').checked = settings.platforms.includes('zhaopin');
+                }
+
+                // Filters
+                if (settings.minScore) {
+                    document.getElementById('min-score').value = settings.minScore;
+                }
+                if (settings.salaryMin) {
+                    document.getElementById('salary-min').value = settings.salaryMin;
+                }
+                if (settings.salaryMax) {
+                    document.getElementById('salary-max').value = settings.salaryMax;
+                }
+            } catch (e) {
+                console.error('Failed to load settings:', e);
+            }
+        }
+    }
+
+    function saveSettings() {
+        const settings = {
+            llmProvider: document.getElementById('llm-provider').value,
+            llmModel: document.getElementById('llm-model').value,
+            weights: {
+                skills: parseInt(document.getElementById('weight-skills').value),
+                experience: parseInt(document.getElementById('weight-experience').value),
+                education: parseInt(document.getElementById('weight-education').value),
+                salary: parseInt(document.getElementById('weight-salary').value),
+            },
+            maxPages: parseInt(document.getElementById('max-pages').value),
+            defaultLocation: document.getElementById('default-location').value,
+            platforms: [
+                document.getElementById('platform-boss').checked && 'boss',
+                document.getElementById('platform-liepin').checked && 'liepin',
+                document.getElementById('platform-zhaopin').checked && 'zhaopin',
+            ].filter(Boolean),
+            minScore: parseInt(document.getElementById('min-score').value),
+            salaryMin: document.getElementById('salary-min').value,
+            salaryMax: document.getElementById('salary-max').value,
+        };
+
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+        showToast('设置已保存', 'success');
+    }
+
+    function resetSettings() {
+        localStorage.removeItem(SETTINGS_KEY);
+        location.reload();
+    }
+
+    function updateWeightDisplay(type) {
+        const value = document.getElementById(`weight-${type}`).value;
+        document.getElementById(`weight-${type}-value`).textContent = `${value}%`;
+    }
+
+    loadSettings();
+</script>
+
+<style>
+    .weight-sliders {
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+    }
+
+    .weight-item {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+
+    .weight-item label {
+        display: flex;
+        justify-content: space-between;
+        font-weight: 500;
+    }
+
+    .weight-item input[type="range"] {
+        width: 100%;
+        height: 8px;
+        -webkit-appearance: none;
+        background: var(--bg-secondary);
+        border-radius: 4px;
+        outline: none;
+    }
+
+    .weight-item input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 20px;
+        height: 20px;
+        background: var(--primary);
+        border-radius: 50%;
+        cursor: pointer;
+    }
+
+    .checkbox-label {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        cursor: pointer;
+    }
+
+    .checkbox-label input {
+        width: 18px;
+        height: 18px;
+    }
+</style>
+{% endblock %}

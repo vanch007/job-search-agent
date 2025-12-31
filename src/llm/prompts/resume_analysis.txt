@@ -1,0 +1,53 @@
+请分析以下简历内容，提取关键信息并返回 JSON 格式。
+
+简历内容：
+{resume}
+
+请返回以下格式的 JSON：
+{{
+    "name": "姓名",
+    "contact": {{
+        "phone": "手机号",
+        "email": "邮箱",
+        "location": "所在城市"
+    }},
+    "education": [
+        {{
+            "school": "学校名称",
+            "degree": "学历（博士/硕士/本科/大专等）",
+            "major": "专业",
+            "graduation_year": "毕业年份"
+        }}
+    ],
+    "experience": [
+        {{
+            "company": "公司名称",
+            "position": "职位",
+            "duration": "工作时间（如：2020.03-2023.05）",
+            "years": "工作年限（数字）",
+            "description": "主要工作内容和成就"
+        }}
+    ],
+    "skills": {{
+        "programming_languages": ["Python", "Java", ...],
+        "frameworks": ["Django", "Spring", ...],
+        "tools": ["Git", "Docker", ...],
+        "soft_skills": ["沟通能力", "团队协作", ...]
+    }},
+    "years_of_experience": "总工作年限（数字）",
+    "highest_education": "最高学历",
+    "expected_salary": "期望薪资（如有）",
+    "expected_position": "期望职位（如有）",
+    "expected_location": "期望工作地点（如有）",
+    "summary": "个人核心竞争力总结（100字以内）",
+    "strengths": ["优势1", "优势2", ...],
+    "industries": ["熟悉的行业1", "熟悉的行业2", ...]
+}}
+
+注意事项：
+1. 如果某项信息简历中没有，请填写 null
+2. 技能请尽量完整提取，包括显式提到的和从工作描述中推断的
+3. 工作年限请根据工作经历计算
+4. summary 要突出候选人的核心竞争力
+
+只返回 JSON，不要其他内容。

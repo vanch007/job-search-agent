@@ -1,0 +1,444 @@
+{% extends "base.html" %}
+
+{% block title %}浏览器视图 - Job Search Agent{% endblock %}
+
+{% block extra_css %}
+<style>
+    .browser-container {
+        display: grid;
+        grid-template-columns: 1fr 350px;
+        gap: 1.5rem;
+        height: calc(100vh - 200px);
+    }
+
+    .browser-view {
+        background: var(--dark);
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        overflow: hidden;
+        position: relative;
+    }
+
+    .browser-header {
+        background: var(--dark-light);
+        padding: 0.75rem 1rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .browser-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+    }
+
+    .browser-dot.red {
+        background: #ff5f57;
+    }
+
+    .browser-dot.yellow {
+        background: #febc2e;
+    }
+
+    .browser-dot.green {
+        background: #28c840;
+    }
+
+    .browser-url {
+        flex: 1;
+        background: var(--dark);
+        border: 1px solid var(--border);
+        border-radius: 0.5rem;
+        padding: 0.5rem 1rem;
+        color: var(--text-muted);
+        font-size: 0.875rem;
+        margin-left: 1rem;
+    }
+
+    .browser-content {
+        width: 100%;
+        height: calc(100% - 50px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #1a1a2e;
+    }
+
+    .browser-screenshot {
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: contain;
+    }
+
+    .browser-placeholder {
+        color: var(--text-muted);
+        text-align: center;
+    }
+
+    .browser-placeholder i {
+        font-size: 4rem;
+        margin-bottom: 1rem;
+        opacity: 0.3;
+    }
+
+    .control-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    .control-card {
+        background: var(--glass);
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        padding: 1rem;
+    }
+
+    .control-title {
+        font-weight: 600;
+        margin-bottom: 0.75rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .control-title i {
+        color: var(--primary);
+    }
+
+    .log-container {
+        background: var(--dark);
+        border-radius: 0.5rem;
+        padding: 0.75rem;
+        max-height: 200px;
+        overflow-y: auto;
+        font-family: monospace;
+        font-size: 0.75rem;
+        line-height: 1.5;
+    }
+
+    .log-entry {
+        color: var(--text-muted);
+        margin-bottom: 0.25rem;
+    }
+
+    .log-entry:last-child {
+        color: var(--secondary);
+    }
+
+    .status-indicator {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5rem 1rem;
+        background: var(--dark);
+        border-radius: 0.5rem;
+        font-size: 0.875rem;
+    }
+
+    .status-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        animation: pulse 1.5s infinite;
+    }
+
+    .status-dot.active {
+        background: var(--secondary);
+    }
+
+    .status-dot.inactive {
+        background: var(--text-muted);
+        animation: none;
+    }
+
+    @keyframes pulse {
+
+        0%,
+        100% {
+            opacity: 1;
+        }
+
+        50% {
+            opacity: 0.5;
+        }
+    }
+
+    .platform-buttons {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+    }
+
+    .platform-btn {
+        flex: 1;
+        min-width: 80px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="flex justify-between items-center mb-3">
+    <div>
+        <h1 style="font-size: 1.75rem; font-weight: 700;">
+            <i class="fas fa-desktop text-primary"></i> 浏览器视图
+        </h1>
+        <p class="text-muted mt-1">实时查看浏览器操作</p>
+    </div>
+    <div class="flex gap-1">
+        <span class="status-indicator" id="status-indicator">
+            <span class="status-dot inactive"></span>
+            <span id="status-text">未启动</span>
+        </span>
+    </div>
+</div>
+
+<div class="browser-container">
+    <!-- Browser View -->
+    <div class="browser-view">
+        <div class="browser-header">
+            <span class="browser-dot red"></span>
+            <span class="browser-dot yellow"></span>
+            <span class="browser-dot green"></span>
+            <div class="browser-url" id="browser-url">about:blank</div>
+        </div>
+        <div class="browser-content" id="browser-content">
+            <div class="browser-placeholder">
+                <i class="fas fa-globe"></i>
+                <p>选择平台登录或运行任务开始</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Control Panel -->
+    <div class="control-panel">
+        <!-- Quick Login -->
+        <div class="control-card">
+            <div class="control-title">
+                <i class="fas fa-sign-in-alt"></i> 快速登录
+            </div>
+            <div class="platform-buttons">
+                <button class="btn btn-sm platform-btn" style="background: #00c16e;" onclick="startLogin('boss')">
+                    Boss直聘
+                </button>
+                <button class="btn btn-sm platform-btn" style="background: #e60012;" onclick="startLogin('liepin')">
+                    猎聘
+                </button>
+                <button class="btn btn-sm platform-btn" style="background: #00b38a;" onclick="startLogin('zhaopin')">
+                    智联招聘
+                </button>
+            </div>
+            <div class="mt-1" id="login-actions" style="display: none;">
+                <button class="btn btn-sm btn-success" onclick="saveLoginState()" style="width: 100%;">
+                    <i class="fas fa-save"></i> 保存登录状态
+                </button>
+            </div>
+        </div>
+
+        <!-- Session Control -->
+        <div class="control-card">
+            <div class="control-title">
+                <i class="fas fa-cog"></i> 会话控制
+            </div>
+            <div class="flex gap-1">
+                <button class="btn btn-sm btn-secondary" onclick="refreshScreenshot()" style="flex: 1;">
+                    <i class="fas fa-sync-alt"></i> 刷新
+                </button>
+                <button class="btn btn-sm btn-danger" onclick="stopSession()" style="flex: 1;">
+                    <i class="fas fa-stop"></i> 停止
+                </button>
+            </div>
+        </div>
+
+        <!-- Log -->
+        <div class="control-card" style="flex: 1;">
+            <div class="control-title">
+                <i class="fas fa-terminal"></i> 操作日志
+            </div>
+            <div class="log-container" id="log-container">
+                <div class="log-entry">等待操作...</div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let currentSessionId = null;
+    let currentPlatform = null;
+    let refreshInterval = null;
+
+    async function startLogin(platform) {
+        currentPlatform = platform;
+
+        try {
+            const data = await apiCall(`/api/platforms/${platform}/login`, {
+                method: 'POST'
+            });
+
+            currentSessionId = data.session_id;
+            document.getElementById('login-actions').style.display = 'block';
+
+            // 开始刷新截图
+            startRefreshing();
+
+            updateStatus('active', `正在登录 ${platform}...`);
+            addLog(`启动 ${platform} 登录会话`);
+
+        } catch (error) {
+            addLog(`错误: ${error.message}`);
+        }
+    }
+
+    async function startTask(taskId) {
+        try {
+            const data = await apiCall(`/api/browser/start?task_id=${taskId}`, {
+                method: 'POST'
+            });
+
+            currentSessionId = data.session_id;
+            currentPlatform = null;
+            document.getElementById('login-actions').style.display = 'none';
+
+            startRefreshing();
+            updateStatus('active', '运行任务中...');
+            addLog(`启动任务 ${taskId}`);
+
+        } catch (error) {
+            addLog(`错误: ${error.message}`);
+        }
+    }
+
+    function startRefreshing() {
+        if (refreshInterval) {
+            clearInterval(refreshInterval);
+        }
+
+        // 立即刷新一次
+        refreshScreenshot();
+
+        // 每500ms刷新
+        refreshInterval = setInterval(refreshScreenshot, 500);
+    }
+
+    function stopRefreshing() {
+        if (refreshInterval) {
+            clearInterval(refreshInterval);
+            refreshInterval = null;
+        }
+    }
+
+    async function refreshScreenshot() {
+        if (!currentSessionId) return;
+
+        try {
+            // 获取截图
+            const screenshotData = await apiCall(`/api/browser/${currentSessionId}/screenshot`);
+
+            if (screenshotData.screenshot) {
+                const content = document.getElementById('browser-content');
+                content.innerHTML = `<img class="browser-screenshot" src="data:image/jpeg;base64,${screenshotData.screenshot}" alt="Browser View">`;
+            }
+
+            // 获取状态和日志
+            const sessionData = await apiCall(`/api/browser/${currentSessionId}`);
+
+            if (sessionData.status) {
+                updateStatus('active', sessionData.status);
+            }
+
+            if (sessionData.logs && sessionData.logs.length > 0) {
+                const logContainer = document.getElementById('log-container');
+                logContainer.innerHTML = sessionData.logs.map(log =>
+                    `<div class="log-entry">${log}</div>`
+                ).join('');
+                logContainer.scrollTop = logContainer.scrollHeight;
+            }
+
+        } catch (error) {
+            // 忽略错误，可能会话已结束
+        }
+    }
+
+    async function saveLoginState() {
+        if (!currentSessionId || !currentPlatform) {
+            alert('请先启动登录会话');
+            return;
+        }
+
+        try {
+            const data = await apiCall(`/api/browser/${currentSessionId}/save-state?platform=${currentPlatform}`, {
+                method: 'POST'
+            });
+
+            alert(data.message);
+            addLog(`${currentPlatform} 登录状态已保存`);
+
+        } catch (error) {
+            alert('保存失败: ' + error.message);
+        }
+    }
+
+    async function stopSession() {
+        if (!currentSessionId) return;
+
+        try {
+            await apiCall(`/api/browser/${currentSessionId}/stop`, {
+                method: 'POST'
+            });
+
+            stopRefreshing();
+            currentSessionId = null;
+            currentPlatform = null;
+
+            document.getElementById('browser-content').innerHTML = `
+                <div class="browser-placeholder">
+                    <i class="fas fa-globe"></i>
+                    <p>浏览器已停止</p>
+                </div>
+            `;
+
+            document.getElementById('login-actions').style.display = 'none';
+            updateStatus('inactive', '已停止');
+            addLog('会话已停止');
+
+        } catch (error) {
+            addLog(`错误: ${error.message}`);
+        }
+    }
+
+    function updateStatus(state, text) {
+        const indicator = document.getElementById('status-indicator');
+        const dot = indicator.querySelector('.status-dot');
+        const textEl = document.getElementById('status-text');
+
+        dot.className = `status-dot ${state}`;
+        textEl.textContent = text;
+    }
+
+    function addLog(message) {
+        const container = document.getElementById('log-container');
+        const timestamp = new Date().toLocaleTimeString();
+        container.innerHTML += `<div class="log-entry">[${timestamp}] ${message}</div>`;
+        container.scrollTop = container.scrollHeight;
+    }
+
+    // 检查URL参数
+    const urlParams = new URLSearchParams(window.location.search);
+    const sessionId = urlParams.get('session');
+    const platform = urlParams.get('platform');
+
+    if (sessionId) {
+        currentSessionId = sessionId;
+        if (platform) {
+            currentPlatform = platform;
+            document.getElementById('login-actions').style.display = 'block';
+        }
+        startRefreshing();
+        updateStatus('active', '连接中...');
+    }
+</script>
+{% endblock %}

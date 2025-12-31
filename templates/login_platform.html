@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+
+{% block title %}平台登录 - Job Search Agent{% endblock %}
+
+{% block content %}
+<div class="flex justify-between items-center mb-3">
+    <div>
+        <h1 style="font-size: 1.75rem; font-weight: 700;">
+            <i class="fas fa-sign-in-alt text-primary"></i> 平台登录
+        </h1>
+        <p class="text-muted mt-1">登录招聘平台以采集岗位信息</p>
+    </div>
+    <button class="btn btn-secondary" onclick="loadPlatforms()">
+        <i class="fas fa-sync-alt"></i> 刷新状态
+    </button>
+</div>
+
+<div class="alert alert-info mb-3">
+    <i class="fas fa-info-circle"></i>
+    <div>
+        <strong>使用说明</strong>: 点击"登录"按钮后会弹出浏览器窗口，请在弹出的浏览器中完成登录操作（扫码或账号密码）。
+        登录成功后关闭浏览器窗口，系统会自动保存登录状态，后续采集任务将自动使用该状态。
+    </div>
+</div>
+
+<div class="grid grid-3" id="platform-list">
+    <div class="loading">
+        <div class="spinner"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    async function loadPlatforms() {
+        const container = document.getElementById('platform-list');
+        showLoading(container);
+
+        try {
+            const platforms = await apiCall('/api/platforms');
+
+            let html = '';
+
+            for (const platform of platforms) {
+                const statusClass = platform.logged_in ? 'badge-success' : 'badge-danger';
+                const statusText = platform.logged_in ? '已登录' : '未登录';
+                const icon = platform.logged_in ? 'fa-check-circle' : 'fa-times-circle';
+
+                let bgGradient = '';
+                if (platform.id === 'boss') {
+                    bgGradient = 'linear-gradient(135deg, rgba(0, 193, 110, 0.1), rgba(0, 193, 110, 0.05))';
+                } else if (platform.id === 'liepin') {
+                    bgGradient = 'linear-gradient(135deg, rgba(230, 0, 18, 0.1), rgba(230, 0, 18, 0.05))';
+                } else if (platform.id === 'zhaopin') {
+                    bgGradient = 'linear-gradient(135deg, rgba(0, 179, 138, 0.1), rgba(0, 179, 138, 0.05))';
+                }
+
+                html += `
+                    <div class="card" style="background: ${bgGradient};">
+                        <div class="flex justify-between items-center mb-2">
+                            <h3 style="font-size: 1.25rem; font-weight: 600;">
+                                ${getPlatformBadge(platform.id)}
+                                <span style="margin-left: 0.5rem;">${platform.name}</span>
+                            </h3>
+                            <span class="badge ${statusClass}">
+                                <i class="fas ${icon}"></i> ${statusText}
+                            </span>
+                        </div>
+                        
+                        <p class="text-muted mb-2">
+                            ${platform.logged_in
+                        ? '登录状态有效，可以正常采集数据'
+                        : '请先登录以采集该平台的岗位数据'}
+                        </p>
+                        
+                        <div class="flex gap-1">
+                            ${platform.logged_in
+                        ? `
+                                    <button class="btn btn-secondary" onclick="loginPlatform('${platform.id}')">
+                                        <i class="fas fa-redo"></i> 重新登录
+                                    </button>
+                                    <button class="btn btn-danger" onclick="logoutPlatform('${platform.id}')">
+                                        <i class="fas fa-sign-out-alt"></i> 退出登录
+                                    </button>
+                                `
+                        : `
+                                    <button class="btn btn-primary" onclick="loginPlatform('${platform.id}')">
+                                        <i class="fas fa-sign-in-alt"></i> 登录
+                                    </button>
+                                `
+                    }
+                        </div>
+                    </div>
+                `;
+            }
+
+            container.innerHTML = html;
+
+        } catch (error) {
+            container.innerHTML = '<div class="alert alert-info">加载失败</div>';
+        }
+    }
+
+    async function loginPlatform(platform) {
+        try {
+            const data = await apiCall(`/api/platforms/${platform}/login`, {
+                method: 'POST'
+            });
+
+            // 弹出浏览器窗口，显示提示
+            alert(data.message);
+
+            // 延迟刷新状态（等待用户完成登录）
+            setTimeout(loadPlatforms, 5000);
+
+        } catch (error) {
+            alert('启动登录失败: ' + error.message);
+        }
+    }
+
+    async function logoutPlatform(platform) {
+        if (!confirm('确定要退出该平台的登录状态吗？')) return;
+
+        try {
+            const data = await apiCall(`/api/platforms/${platform}/logout`, {
+                method: 'DELETE'
+            });
+
+            alert(data.message);
+            loadPlatforms();
+
+        } catch (error) {
+            alert('退出失败: ' + error.message);
+        }
+    }
+
+    loadPlatforms();
+</script>
+{% endblock %}
