@@ -202,3 +202,8 @@ MIT License
 - [Playwright](https://playwright.dev/) - 浏览器自动化
 - [FastAPI](https://fastapi.tiangolo.com/) - Web 框架
 - [Vertex AI](https://cloud.google.com/vertex-ai) - LLM 服务
+
+## Author
+
+- **X (Twitter)**: [@vanchYe](https://x.com/vanchYe) — Mac Local AI / Apple Silicon MLX benchmarks & ports
+- **GitHub**: [vanch007](https://github.com/vanch007)
